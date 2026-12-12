@@ -323,6 +323,23 @@ export interface WebMap {
   initialState?: { viewpoint?: { targetGeometry?: Extent } };
   bookmarks?: Array<{ name?: string; extent?: Extent; viewpoint?: { targetGeometry?: Extent } }>;
   applicationProperties?: { viewing?: { search?: WebMapSearch } };
+  /** Settings of apps' widgets saved with the map, such as the time slider's. */
+  widgets?: { timeSlider?: { properties?: WebMapTimeSliderProperties } };
+}
+
+/** The time slider settings of a web map (Map Viewer, `widgets.timeSlider.properties`). */
+export interface WebMapTimeSliderProperties {
+  startTime?: number;
+  endTime?: number;
+  currentTimeExtent?: number[];
+  /** One thumb: from the start to the thumb (cumulative). Two thumbs: a moving window. */
+  thumbCount?: number;
+  /** Milliseconds per step while playing. */
+  thumbMovingRate?: number;
+  loop?: boolean;
+  numberOfStops?: number;
+  stops?: number[];
+  timeStopInterval?: { interval?: number; units?: string };
 }
 
 /**
