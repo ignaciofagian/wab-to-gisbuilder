@@ -4,7 +4,7 @@ Migration toolkit that converts ArcGIS Web AppBuilder applications and ArcGIS we
 
 Web AppBuilder is being retired. `wab-to-gisbuilder` reads an existing app, and the web map it uses, and writes a GisBuilder `app.json` together with a migration report that lists everything that could not be carried over unchanged. The result runs on [MapLibre GL JS](https://maplibre.org/) with the GisBuilder viewer and can be edited further in the GisBuilder visual builder.
 
-It ships as a command-line tool, as a TypeScript library, as a browser Web Worker that the GisBuilder builder runs, and as an HTTP import service for servers that block browser requests.
+It ships as a command-line tool, as a TypeScript library, and as a browser Web Worker that the GisBuilder builder runs. A separate [import service](https://github.com/ignaciofagian/wab-to-gisbuilder-service) runs it on a server for apps the browser cannot read.
 
 ## Contents
 
@@ -28,7 +28,7 @@ It ships as a command-line tool, as a TypeScript library, as a browser Web Worke
 - **Report:** a migration report in Markdown and JSON that classifies every item as migrated, migrated with differences, or not migrated.
 - **Secured content:** the app's OAuth app id and resource proxy are carried over, and tokens never appear in the output.
 - **Deployable output:** optionally, the built viewer is copied next to `app.json`, which gives a static site.
-- **Hardened import service:** the HTTP service for the builder is locked down against server-side request forgery.
+- **Runs anywhere:** the conversion core has no Node-only dependencies, so it also runs in browsers as a Web Worker.
 
 ## Requirements
 
@@ -120,74 +120,7 @@ Some portals restrict the origins allowed for `/sharing/rest`. When the page set
 
 ## Import service
 
-`wab2gisbuilder serve` starts the HTTP service the GisBuilder builder falls back to when the browser cannot read an app, for example a self-hosted Web AppBuilder Developer Edition app on a server without CORS headers. It also suits batch conversions and hosted deployments.
-
-```sh
-wab2gisbuilder serve
-```
-
-Then point the builder to it in `gisbuilder/apps/builder/.env`:
-
-```sh
-GISBUILDER_WAB_IMPORT_URL=http://127.0.0.1:5190/import
-```
-
-### API
-
-| Endpoint       | Description                                                            |
-| -------------- | ---------------------------------------------------------------------- |
-| `POST /import` | Converts one app or web map. Returns `{ config, report: { issues } }`. |
-| `GET /health`  | Returns `{ ok: true }`.                                                |
-
-The request body for `POST /import` is:
-
-```json
-{
-  "input": "https://acme.maps.arcgis.com/apps/webappviewer/index.html?id=<itemId>",
-  "token": "optional ArcGIS token",
-  "options": { "portalUrl": "https://gis.example.com/portal", "basemaps": ["osm"], "layoutTheme": "foldable" }
-}
-```
-
-| Status | Meaning                                                   |
-| ------ | --------------------------------------------------------- |
-| `200`  | Converted                                                 |
-| `400`  | Invalid input, or a link to a blocked address             |
-| `413`  | Request body too large                                    |
-| `415`  | Request body is not JSON                                  |
-| `422`  | The converted configuration is invalid; issues are listed |
-| `429`  | Too many conversions at the same time                     |
-| `502`  | A request to ArcGIS failed                                |
-| `504`  | The conversion timed out                                  |
-
-### Options
-
-| Option                    | Description                                                                  |
-| ------------------------- | ---------------------------------------------------------------------------- |
-| `--host <host>`           | Interface to listen on. Default: `127.0.0.1`.                                |
-| `--port <port>`           | Port to listen on. Default: `5190`.                                          |
-| `--portal <url>`          | Portal used for bare item ids. Default: `https://www.arcgis.com`.            |
-| `--cors-origin <origin>`  | Browser origin allowed to call the service directly.                         |
-| `--allow-host <hosts>`    | Fetch only from these hosts. Repeatable; accepts `*.domain` wildcards.       |
-| `--allow-private-network` | Allow private and loopback addresses. Use only on trusted internal networks. |
-| `--max-concurrency <n>`   | Conversions running at the same time. Default: `2`.                          |
-| `--timeout <seconds>`     | Time limit for one conversion. Default: `120`.                               |
-
-### Security
-
-The service fetches links chosen by its callers, so it is locked down by default:
-
-- **Remote inputs only.** Only item ids and `http(s)` links are accepted. Local paths, output folders and viewer folders are refused.
-- **Server-side request forgery.**
-  - Private, loopback, link-local and other special-purpose addresses are refused.
-  - The check runs when each connection is opened, so DNS rebinding cannot bypass it.
-  - Every redirect is checked again.
-- **Tokens.**
-  - Sent only to the portal hosts.
-  - Never logged.
-  - Never returned in a response.
-- **Limits.** Request size, concurrency and conversion time are bounded.
-- **No authentication.** Keep the service bound to `127.0.0.1`, or place it behind your own authentication before you expose it.
+The HTTP import service, which the GisBuilder builder falls back to when the browser cannot read an app, lives in its own repository: [wab-to-gisbuilder-service](https://github.com/ignaciofagian/wab-to-gisbuilder-service).
 
 ## Migration coverage
 
