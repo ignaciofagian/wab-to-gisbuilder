@@ -41,8 +41,7 @@
   "dependencies": {
     "@ignaciofagian/gisbuilder-config": "link:../gisbuilder/packages/config",
     "commander": "^15.1.0",
-    "proj4": "^2.15.0",
-    "undici": "^8.14.1"
+    "proj4": "^2.15.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

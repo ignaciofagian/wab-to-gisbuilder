@@ -1,4 +1,4 @@
-export { ArcGisRequestError, defaultTokenHosts, HttpArcGisClient } from './arcgis/client.ts';
+export { ArcGisRequestError, defaultTokenHosts, hostMatches, HttpArcGisClient } from './arcgis/client.ts';
 export type { ArcGisClient, HttpArcGisClientOptions, QueryParams } from './arcgis/client.ts';
 export type * from './arcgis/types.ts';
 export { BASEMAP_PRESETS, DEFAULT_GALLERY_PRESETS } from './convert/basemaps.ts';
@@ -18,17 +18,3 @@ export { writeMigration } from './output/write.ts';
 export type { WriteOptions, WrittenFiles } from './output/write.ts';
 export { MigrationReport, reportToMarkdown } from './report/report.ts';
 export type { IssueLevel, IssueScope, MigrationIssue, ReportSummary } from './report/report.ts';
-export {
-  createImportServer,
-  ImportRequestError,
-  parseImportRequest,
-  runImport,
-} from './server/import-server.ts';
-export type { ImportRequest, ImportServerOptions } from './server/import-server.ts';
-export {
-  assertAllowedUrl,
-  BlockedRequestError,
-  createGuardedFetch,
-  isBlockedAddress,
-} from './server/network-guard.ts';
-export type { NetworkGuardOptions } from './server/network-guard.ts';
