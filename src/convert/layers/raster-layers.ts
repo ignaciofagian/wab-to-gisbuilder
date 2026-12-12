@@ -46,18 +46,15 @@ export const mapServiceLayerConverter: LayerConverter = async (layer, context) =
     .filter((id) => Number.isInteger(id) && id >= 0);
   const layerDefs: Record<string, string> = {};
   const sublayerPopups: Record<string, PopupInput> = {};
+  // Esri JSON drawingInfo passed through: the server renders it (export dynamicLayers).
+  const sublayerDrawingInfo: Record<string, Record<string, unknown>> = {};
 
   for (const sublayer of layer.layers ?? []) {
     const id = String(sublayer.id);
     const expression = sublayer.layerDefinition?.definitionExpression;
     if (expression) layerDefs[id] = expression;
-    if (sublayer.layerDefinition?.drawingInfo) {
-      context.migration.report.warn(
-        'layer',
-        subject,
-        `Custom symbology of sub-layer ${id} is not supported; the service symbology is used.`,
-      );
-    }
+    const drawingInfo = sublayer.layerDefinition?.drawingInfo;
+    if (drawingInfo) sublayerDrawingInfo[id] = drawingInfo as Record<string, unknown>;
     if (sublayer.popupInfo && !sublayer.disablePopup) {
       let fields: FeatureLayerInfo['fields'];
       try {
@@ -85,6 +82,7 @@ export const mapServiceLayerConverter: LayerConverter = async (layer, context) =
         ...(sublayers && sublayers.length > 0 ? { sublayers } : {}),
         ...(Object.keys(layerDefs).length > 0 ? { layerDefs } : {}),
         ...(Object.keys(sublayerPopups).length > 0 ? { sublayerPopups } : {}),
+        ...(Object.keys(sublayerDrawingInfo).length > 0 ? { sublayerDrawingInfo } : {}),
         identify: layer.disablePopup !== true,
       },
       ...(legend ? { legend } : {}),
