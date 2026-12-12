@@ -8,7 +8,7 @@ export type { LayerConverter, LayerConverterContext } from './convert/layers/typ
 export { widgetConverters } from './convert/widgets/index.ts';
 export type { WidgetConverter, WidgetConverterContext } from './convert/widgets/index.ts';
 export { LocalAppLocation, RemoteAppLocation } from './input/app-location.ts';
-export type { AppLocation } from './input/app-location.ts';
+export type { AppLocation, RemoteAppLocationOptions } from './input/app-location.ts';
 export { DEFAULT_PORTAL_URL, describeInput, resolveInput } from './input/resolve-input.ts';
 export type { InputDescriptor, ResolvedInput, ResolveInputOptions } from './input/resolve-input.ts';
 export { GENERATOR, migrate, MigrationValidationError } from './migrate.ts';

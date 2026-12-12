@@ -168,7 +168,7 @@ async function fromItem(
     ...(await loadWebMap(config, options, appPortal)),
     portalUrl: appPortal,
     // Hosted apps resolve relative assets against the portal's Web AppBuilder viewer.
-    location: new RemoteAppLocation(`${portalUrl}/apps/webappviewer/`, options.client),
+    location: new RemoteAppLocation(`${portalUrl}/apps/webappviewer/`, options.client, { itemId }),
   };
 }
 

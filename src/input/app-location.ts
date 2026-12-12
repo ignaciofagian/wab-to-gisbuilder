@@ -29,25 +29,42 @@ function stripPrefix(path: string): string {
   return path.replace(/^\.\//, '').replace(/^\$\{appPath\}\/?/, '');
 }
 
+export interface RemoteAppLocationOptions {
+  /**
+   * Item id of a hosted app. Web AppBuilder writes it as `${itemId}` in the
+   * paths of resources uploaded with the app (logos, images) and replaces it
+   * at runtime.
+   */
+  itemId?: string;
+}
+
 export class RemoteAppLocation implements AppLocation {
   readonly description: string;
   private readonly baseUrl: string;
   private readonly client: ArcGisClient;
+  private readonly itemId: string | undefined;
 
-  constructor(baseUrl: string, client: ArcGisClient) {
+  constructor(baseUrl: string, client: ArcGisClient, options: RemoteAppLocationOptions = {}) {
     this.baseUrl = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
     this.description = this.baseUrl;
     this.client = client;
+    this.itemId = options.itemId;
   }
 
   readJson(path: string): Promise<unknown> {
-    return this.client.getJson(new URL(stripPrefix(path), this.baseUrl).href);
+    return this.client.getJson(new URL(stripPrefix(this.expand(path)), this.baseUrl).href);
   }
 
   resolveUrl(path: string): string | undefined {
-    if (path.startsWith('data:') || ABSOLUTE.test(path))
-      return path.startsWith('//') ? `https:${path}` : path;
-    return new URL(stripPrefix(path), this.baseUrl).href;
+    const expanded = stripPrefix(this.expand(path));
+    if (expanded.includes('${')) return undefined;
+    if (expanded.startsWith('data:') || ABSOLUTE.test(expanded))
+      return expanded.startsWith('//') ? `https:${expanded}` : expanded;
+    return new URL(expanded, this.baseUrl).href;
+  }
+
+  private expand(path: string): string {
+    return this.itemId ? path.replaceAll('${itemId}', this.itemId) : path;
   }
 }
 
