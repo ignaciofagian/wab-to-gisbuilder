@@ -116,6 +116,8 @@ wab2gisbuilder <input> -o ./site --viewer-dist ../gisbuilder/packages/viewer/dis
 
 The worker answers `{ type: 'convert', id, input, portalUrl?, token? }` messages with the converted configuration and its migration issues (see `src/browser/protocol.ts`). Errors report whether the browser could not reach a server, which usually means the server does not allow cross-origin requests (CORS). ArcGIS Online and ArcGIS Enterprise allow them by default.
 
+Some portals restrict the origins allowed for `/sharing/rest`. When the page sets `jsonp: true`, the worker sends it `jsonp` messages for blocked public `f=json` requests; the page loads them with JSONP in a sandboxed frame and answers with `jsonp-result`. Requests with a token never use JSONP. The migration report lists the hosts read this way.
+
 ## Import service
 
 `wab2gisbuilder serve` starts the HTTP service the GisBuilder builder falls back to when the browser cannot read an app, for example a self-hosted Web AppBuilder Developer Edition app on a server without CORS headers. It also suits batch conversions and hosted deployments.
