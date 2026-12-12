@@ -78,15 +78,25 @@ export class Projector {
     if (!extent || ![extent.xmin, extent.ymin, extent.xmax, extent.ymax].every(Number.isFinite)) return null;
     const project = await this.toLngLat(extent.spatialReference ?? fallbackSr);
     if (!project) return null;
-    const corners = [
-      project(extent.xmin, extent.ymin),
-      project(extent.xmax, extent.ymin),
-      project(extent.xmin, extent.ymax),
-      project(extent.xmax, extent.ymax),
-    ];
-    const lngs = corners.map(([lng]) => lng);
-    const lats = corners.map(([, lat]) => lat);
-    return clampBounds([Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)]);
+    // Sample a grid, not only the corners: extents that reach outside a
+    // projection's valid area project to NaN at the corners, and curved
+    // graticules put the extremes along the edges.
+    const steps = 8;
+    const points: Array<[number, number]> = [];
+    for (let i = 0; i <= steps; i += 1) {
+      for (let j = 0; j <= steps; j += 1) {
+        const [lng, lat] = project(
+          extent.xmin + ((extent.xmax - extent.xmin) * i) / steps,
+          extent.ymin + ((extent.ymax - extent.ymin) * j) / steps,
+        );
+        if (Number.isFinite(lng) && Number.isFinite(lat)) points.push([lng, lat]);
+      }
+    }
+    if (points.length < 2) return null;
+    const lngs = points.map(([lng]) => lng);
+    const lats = points.map(([, lat]) => lat);
+    const bounds: Bounds = [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
+    return bounds[0] < bounds[2] && bounds[1] < bounds[3] ? clampBounds(bounds) : null;
   }
 
   /** Looks up a projection definition on epsg.io (spatial reference ids are public data). */
@@ -95,10 +105,19 @@ export class Projector {
     if (!pending) {
       pending = this.client
         .getText(`https://epsg.io/${wkid}.proj4`)
-        .then((text) => (text.trim().startsWith('+proj') ? text.trim() : null))
+        .then((text) => (text.trim().startsWith('+proj') ? withoutGridShifts(text.trim()) : null))
         .catch(() => null);
       this.definitions.set(wkid, pending);
     }
     return pending;
   }
+}
+
+/**
+ * Removes `+nadgrids` datum grids, which proj4js cannot load here (e.g. the
+ * OSTN15 grid of EPSG:27700). The result is off by up to a few hundred meters,
+ * which is fine for extents and overview geometry.
+ */
+function withoutGridShifts(definition: string): string {
+  return definition.replace(/\s*\+nadgrids=\S+/g, '');
 }

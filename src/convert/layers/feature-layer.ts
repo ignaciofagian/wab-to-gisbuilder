@@ -38,12 +38,44 @@ function presentation(
     subject,
     ...(baseUrl ? { baseUrl } : {}),
   });
+  if (style.length === 0) {
+    context.migration.report.info(
+      'renderer',
+      subject,
+      'The symbology is invisible (used for clicks, popups or search); a transparent, clickable style was used.',
+    );
+    style.push(...invisibleStyle(geometry));
+  }
   const showLabels = layer.showLabels ?? drawingInfo?.showLabels ?? false;
   const labels = showLabels
     ? convertLabels(drawingInfo?.labelingInfo, geometry, context.migration, subject)
     : [];
   const popup = layer.disablePopup ? undefined : convertPopup(popupInfo, fields, context.migration, subject);
   return { style: [...style, ...labels], ...(legend ? { legend } : {}), ...(popup ? { popup } : {}) };
+}
+
+/** Transparent layers that keep features clickable when the original symbology draws nothing. */
+function invisibleStyle(geometry: GeometryKind): StyleLayer[] {
+  switch (geometry) {
+    case 'polygon':
+      return [{ id: 'hit-area', type: 'fill', paint: { 'fill-color': '#000000', 'fill-opacity': 0 } }];
+    case 'line':
+      return [
+        {
+          id: 'hit-area',
+          type: 'line',
+          paint: { 'line-color': '#000000', 'line-opacity': 0, 'line-width': 8 },
+        },
+      ];
+    default:
+      return [
+        {
+          id: 'hit-area',
+          type: 'circle',
+          paint: { 'circle-color': '#000000', 'circle-opacity': 0, 'circle-radius': 8 },
+        },
+      ];
+  }
 }
 
 async function featureCount(
