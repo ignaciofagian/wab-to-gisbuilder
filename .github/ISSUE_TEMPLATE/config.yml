@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Web AppBuilder app does not convert
+    url: https://github.com/ignaciofagian/gisbuilder/issues/new?template=wab_conversion.yml
+    about: Issues for the converter, the viewer and the builder are kept together in GisBuilder.
+  - name: Bug or feature request
+    url: https://github.com/ignaciofagian/gisbuilder/issues/new/choose
+    about: Open it in GisBuilder.
+  - name: Security vulnerability
+    url: https://github.com/ignaciofagian/wab-to-gisbuilder/security/advisories/new
+    about: Report security issues privately, not as public issues.
