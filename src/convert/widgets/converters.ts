@@ -1,4 +1,4 @@
-import type { SearchSourceInput, WidgetInstanceInput } from '@ignaciofagian/gisbuilder-config';
+import type { WidgetInstanceInput } from '@ignaciofagian/gisbuilder-config';
 import type { Extent, OperationalLayer, WabWidget } from '../../arcgis/types.ts';
 import { convertBaseLayerSource } from '../basemaps.ts';
 import { scaleToZoom } from '../geometry.ts';
@@ -12,6 +12,7 @@ import {
   panelPlacement,
   type PlacementInput,
 } from './helpers.ts';
+import { searchConverter } from './search.ts';
 import type { WidgetConverter, WidgetConverterContext } from './types.ts';
 
 const zoomConverter: WidgetConverter = (widget, context) => [
@@ -160,79 +161,6 @@ const basemapGalleryConverter: WidgetConverter = async (widget, context) => {
   }
   return [instance('basemap-gallery', widget, context, panelPlacement(widget), {})];
 };
-
-const searchConverter: WidgetConverter = (widget, context) => {
-  const subject = widget.label ?? 'Search';
-  const rawSources = Array.isArray(context.config.sources) ? context.config.sources : [];
-  const sources: SearchSourceInput[] = [];
-  let resultZoom: number | undefined;
-
-  for (const raw of rawSources) {
-    const source = asRecord(raw);
-    const title = asString(source.name) ?? asString(source.placeholder);
-    const maxResults = asNumber(source.maxResults);
-    const zoomScale = asNumber(source.zoomScale);
-    if (zoomScale && resultZoom === undefined) resultZoom = Math.round(scaleToZoom(zoomScale));
-
-    const url = asString(source.url);
-    const isLocator = source.type === 'locator' || (url !== undefined && /GeocodeServer\/?$/i.test(url));
-    if (isLocator && url) {
-      sources.push({
-        type: 'arcgis-geocoder',
-        url,
-        ...(title ? { title } : {}),
-        ...(maxResults ? { maxResults } : {}),
-        ...(asString(source.countryCode) ? { countryCode: asString(source.countryCode) } : {}),
-      });
-      continue;
-    }
-
-    const layerId = findLayer(source, context);
-    const searchFields = Array.isArray(source.searchFields)
-      ? source.searchFields.filter((field): field is string => typeof field === 'string')
-      : [];
-    const displayField = asString(source.displayField) ?? searchFields[0];
-    if (layerId && searchFields.length > 0 && displayField) {
-      sources.push({
-        type: 'layer',
-        title: title ?? 'Layer',
-        layerId,
-        searchFields,
-        displayField,
-        exactMatch: source.exactMatch === true,
-        ...(maxResults ? { maxResults } : {}),
-      });
-    } else {
-      context.migration.report.warn(
-        'widget',
-        subject,
-        `Search source "${title ?? 'unnamed'}" could not be matched to a migrated layer and was skipped.`,
-      );
-    }
-  }
-
-  if (sources.length === 0) sources.push({ type: 'arcgis-geocoder' });
-  const placeholder = asString(context.config.allPlaceholder);
-  return [
-    instance('search', widget, context, defaultPlacement(widget, context), {
-      sources,
-      ...(placeholder ? { placeholder } : {}),
-      ...(resultZoom !== undefined ? { resultZoom } : {}),
-    }),
-  ];
-};
-
-/** Matches a WAB layer search source with a converted `arcgis-feature` layer. */
-function findLayer(source: Record<string, unknown>, context: WidgetConverterContext): string | undefined {
-  const webMapLayerId = asString(source.layerId);
-  const mapped = webMapLayerId ? context.layerIdMap.get(webMapLayerId) : undefined;
-  const candidates = context.layers.filter((layer) => layer.source.type === 'arcgis-feature');
-  if (mapped && candidates.some((layer) => layer.id === mapped)) return mapped;
-  const url = asString(source.url)?.replace(/\/+$/, '').toLowerCase();
-  return candidates.find(
-    (layer) => layer.source.type === 'arcgis-feature' && layer.source.url.toLowerCase() === url,
-  )?.id;
-}
 
 /**
  * Widgets whose viewer counterparts are generic: they get default configs
