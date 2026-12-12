@@ -174,19 +174,56 @@ export async function convertBasemaps(
     );
   }
 
-  let primary: BasemapInput | null = null;
+  const converted: Array<{ layer: (typeof baseMapLayers)[number]; source: BasemapInput['source'] }> = [];
   for (const layer of baseMapLayers) {
     const source = await convertBaseLayerSource(layer, context);
-    if (!source) continue;
-    if (!primary && !layer.isReference) {
-      primary = { id: context.uniqueId(`basemap-${title}`), title, source };
-      continue;
-    }
+    if (source) converted.push({ layer, source });
+  }
+  const bases = converted.filter(({ layer }) => !layer.isReference);
+  // A vector style is the real basemap; rasters listed before it (hillshades) go beneath it.
+  const styleIndex = bases.findIndex(({ source }) => source.type === 'style');
+  const primaryIndex = styleIndex >= 0 ? styleIndex : 0;
+  const primaryEntry = bases[primaryIndex];
+  let primary: BasemapInput | null = null;
+  if (primaryEntry) {
+    const underlays =
+      primaryEntry.source.type === 'style'
+        ? bases.slice(0, primaryIndex).flatMap(({ layer, source }) =>
+            source.type === 'raster'
+              ? [
+                  {
+                    tiles: source.tiles,
+                    tileSize: source.tileSize ?? 256,
+                    ...(source.attribution ? { attribution: source.attribution } : {}),
+                    ...(source.maxZoom !== undefined ? { maxZoom: source.maxZoom } : {}),
+                    opacity: layer.opacity ?? 1,
+                  },
+                ]
+              : [],
+          )
+        : [];
+    primary = {
+      id: context.uniqueId(`basemap-${title}`),
+      title,
+      source:
+        primaryEntry.source.type === 'style' && underlays.length > 0
+          ? { ...primaryEntry.source, underlays }
+          : primaryEntry.source,
+    };
+  }
+
+  const extras = [
+    ...bases.filter((_, index) => index > primaryIndex || (styleIndex < 0 && index !== primaryIndex)),
+    ...converted.filter(({ layer }) => layer.isReference),
+  ];
+  for (const { layer, source } of extras) {
     if (source.type !== 'raster') {
       context.report.warn(
         'basemap',
         layer.title ?? title,
-        'Additional vector basemap layers are not supported and were skipped.',
+        layer.isReference
+          ? 'Vector reference layers (labels on top of the basemap) are not supported yet and were skipped.'
+          : 'A second vector basemap layer is not supported and was skipped.',
       );
       continue;
     }
