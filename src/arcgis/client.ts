@@ -72,6 +72,9 @@ export class HttpArcGisClient implements ArcGisClient {
     }
     const { token, tokenHosts = [] } = this.options;
     if (token && tokenHosts.some((pattern) => hostMatches(target.hostname, pattern))) {
+      // ArcGIS Online serves everything over HTTPS: never send its token in clear text.
+      if (target.protocol === 'http:' && hostMatches(target.hostname, '*.arcgis.com'))
+        target.protocol = 'https:';
       target.searchParams.set('token', token);
     }
     return target;
