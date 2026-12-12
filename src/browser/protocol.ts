@@ -16,7 +16,27 @@ export interface BrowserConvertRequest {
   token?: string;
   basemaps?: readonly string[];
   layoutTheme?: LayoutThemeId;
+  /**
+   * The page answers `jsonp` messages, so public resources of servers that
+   * block cross-origin requests can still be read (never with a token).
+   */
+  jsonp?: boolean;
 }
+
+/**
+ * Sent by the worker when a public `f=json` request was blocked by CORS. The
+ * page loads `url` with a `callback` parameter in a sandboxed frame and answers
+ * with a `jsonp-result` carrying the same `requestId`.
+ */
+export interface BrowserJsonpRequest {
+  type: 'jsonp';
+  requestId: string;
+  url: string;
+}
+
+export type BrowserJsonpResult =
+  | { type: 'jsonp-result'; requestId: string; ok: true; json: unknown }
+  | { type: 'jsonp-result'; requestId: string; ok: false; message: string };
 
 export interface BrowserConvertIssue {
   level: 'info' | 'warning' | 'unsupported';
@@ -26,7 +46,14 @@ export interface BrowserConvertIssue {
 }
 
 export type BrowserConvertResponse =
-  | { type: 'result'; id: string; config: unknown; report: { issues: BrowserConvertIssue[] } }
+  | {
+      type: 'result';
+      id: string;
+      config: unknown;
+      report: { issues: BrowserConvertIssue[] };
+      /** Hosts whose resources were read with JSONP because they block cross-origin requests. */
+      jsonpHosts: string[];
+    }
   | {
       type: 'error';
       id: string;
@@ -37,3 +64,5 @@ export type BrowserConvertResponse =
        */
       network: boolean;
     };
+
+export type WorkerMessage = BrowserConvertResponse | BrowserJsonpRequest;
