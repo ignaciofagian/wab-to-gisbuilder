@@ -6,8 +6,17 @@ Web AppBuilder is being retired. `wab-to-gisbuilder` reads an existing app, and 
 
 It ships as a command-line tool, as a TypeScript library, and as a browser Web Worker that the GisBuilder builder runs. A separate [import service](https://github.com/ignaciofagian/wab-to-gisbuilder-service) runs it on a server for apps the browser cannot read.
 
+## Try it online
+
+[Convert a Web AppBuilder app in your browser](https://gisbuilder-landing.gisbuilder-landing.workers.dev/migrate/), with nothing to install. Paste the link or item id of a public Web AppBuilder app or ArcGIS web map. The page runs this converter's browser worker and shows the migration report and a live preview of the result. It lets you download the `app.json` and the report, or open the app in the [GisBuilder builder](https://gisbuilder-landing.gisbuilder-landing.workers.dev/builder/) to keep editing.
+
+Nothing is uploaded: the app is read and converted in your browser. Secured apps, and servers that block both cross-origin requests and JSONP, need the command-line tool or the [import service](https://github.com/ignaciofagian/wab-to-gisbuilder-service).
+
+To see what a converted app looks like, open the [Restless Earth demo](https://gisbuilder-landing.gisbuilder-landing.workers.dev/demos/restless-earth/). More about GisBuilder on the [website](https://gisbuilder-landing.gisbuilder-landing.workers.dev/).
+
 ## Contents
 
+- [Try it online](#try-it-online)
 - [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
