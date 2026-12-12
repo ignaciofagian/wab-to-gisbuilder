@@ -1,0 +1,199 @@
+import { describe, expect, it } from 'vitest';
+import { MigrationReport } from '../report/report.ts';
+import { createTestContext } from '../test-utils.ts';
+import { layerConverters } from './layers/index.ts';
+import type { LayerConverterContext } from './layers/types.ts';
+import { upgradeInsecureUrls } from './urls.ts';
+
+describe('upgradeInsecureUrls', () => {
+  it('upgrades Esri hosts and reports other http hosts', () => {
+    const report = new MigrationReport();
+    const result = upgradeInsecureUrls(
+      {
+        a: 'http://services.arcgisonline.com/x/{z}/{y}/{x}',
+        b: ['http://gis.example.com/x'],
+        c: 'text with http://x.com inside',
+      },
+      report,
+    );
+    expect(result).toEqual({
+      a: 'https://services.arcgisonline.com/x/{z}/{y}/{x}',
+      b: ['http://gis.example.com/x'],
+      c: 'text with http://x.com inside',
+    });
+    expect(report.issues.map((issue) => issue.subject)).toEqual(['gis.example.com']);
+  });
+});
+
+describe('extentToBounds', () => {
+  it('ignores the parts of an extent outside the projection', async () => {
+    const context = createTestContext({
+      'https://epsg.io/27700.proj4':
+        '+proj=tmerc +lat_0=49 +lon_0=-2 +k=0.9996012717 +x_0=400000 +y_0=-100000 +ellps=airy +nadgrids=uk_os_OSTN15_NTv2_OSGBtoETRS.tif +units=m +no_defs +type=crs',
+    });
+    const bounds = await context.projector.extentToBounds({
+      xmin: -1389275,
+      ymin: -892257,
+      xmax: 2235523,
+      ymax: 1970539,
+      spatialReference: { wkid: 27700 },
+    });
+    expect(bounds?.every(Number.isFinite)).toBe(true);
+  });
+});
+
+describe('invisible symbology', () => {
+  it('keeps the layer with a transparent, clickable style', async () => {
+    const migration = createTestContext();
+    const context: LayerConverterContext = {
+      migration,
+      addGroup: () => 'group',
+      convertChildren: async () => [],
+    };
+    const converter = layerConverters.ArcGISFeatureLayer;
+    const layers = await converter!(
+      {
+        id: 'zones',
+        title: 'Zones',
+        layerType: 'ArcGISFeatureLayer',
+        featureCollection: {
+          layers: [
+            {
+              layerDefinition: {
+                geometryType: 'esriGeometryPolygon',
+                drawingInfo: {
+                  renderer: {
+                    type: 'simple',
+                    symbol: {
+                      type: 'esriSFS',
+                      style: 'esriSFSSolid',
+                      color: null,
+                      outline: { type: 'esriSLS', style: 'esriSLSNull', color: null, width: 1 },
+                    },
+                  },
+                },
+              },
+              featureSet: {
+                geometryType: 'esriGeometryPolygon',
+                features: [
+                  {
+                    attributes: {},
+                    geometry: {
+                      rings: [
+                        [
+                          [0, 0],
+                          [0, 1],
+                          [1, 1],
+                          [0, 0],
+                        ],
+                      ],
+                      spatialReference: { wkid: 4326 },
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      } as never,
+      context,
+    );
+    expect(layers[0]?.style).toEqual([
+      { id: 'hit-area', type: 'fill', paint: { 'fill-color': '#000000', 'fill-opacity': 0 } },
+    ]);
+  });
+});
+
+describe('vector basemaps with a hillshade', () => {
+  it('draws the hillshade beneath the vector style', async () => {
+    const { convertBasemaps } = await import('./basemaps.ts');
+    const hillshade =
+      'https://services.arcgisonline.com/arcgis/rest/services/Elevation/World_Hillshade/MapServer';
+    const mercator = { wkid: 102100, latestWkid: 3857 };
+    const context = createTestContext({
+      [hillshade]: {
+        spatialReference: mercator,
+        tileInfo: { spatialReference: mercator, rows: 256, lods: [{ level: 0 }] },
+      },
+    });
+    const result = await convertBasemaps(
+      {
+        spatialReference: mercator,
+        baseMap: {
+          title: 'Topographic',
+          baseMapLayers: [
+            {
+              id: 'hs',
+              layerType: 'ArcGISTiledMapServiceLayer',
+              url: hillshade,
+              title: 'Hillshade',
+              opacity: 0.4,
+            },
+            {
+              id: 'vt',
+              layerType: 'VectorTileLayer',
+              styleUrl: 'https://cdn.arcgis.com/styles/topo/root.json',
+              title: 'Topo',
+            },
+          ],
+        },
+      } as never,
+      [],
+      context,
+    );
+    expect(result.basemaps[0]?.source).toMatchObject({
+      type: 'style',
+      url: 'https://cdn.arcgis.com/styles/topo/root.json',
+      underlays: [{ opacity: 0.4 }],
+    });
+    expect(result.baseLayers).toEqual([]);
+    expect(context.report.issues.filter((issue) => issue.scope === 'basemap')).toEqual([]);
+  });
+});
+
+describe('map service sub-layer symbology', () => {
+  it('passes web map drawingInfo overrides through, keyed by sub-layer id', async () => {
+    const url = 'https://h/arcgis/rest/services/Census/MapServer';
+    const migration = createTestContext({
+      [url]: { spatialReference: { wkid: 102100 } },
+      [`${url}/legend`]: { layers: [] },
+    });
+    const context: LayerConverterContext = {
+      migration,
+      addGroup: () => 'group',
+      convertChildren: async () => [],
+    };
+    const drawingInfo = {
+      renderer: { type: 'simple', symbol: { type: 'esriSFS', color: [1, 2, 3, 255] } },
+      transparency: 0,
+    };
+    const layers = await layerConverters.ArcGISMapServiceLayer!(
+      {
+        id: 'census',
+        title: 'Census',
+        layerType: 'ArcGISMapServiceLayer',
+        url,
+        layers: [{ id: 2, layerDefinition: { drawingInfo, definitionExpression: 'POP > 0' } }, { id: 3 }],
+      } as never,
+      context,
+    );
+    expect(layers[0]?.source).toMatchObject({
+      sublayerDrawingInfo: { '2': drawingInfo },
+      layerDefs: { '2': 'POP > 0' },
+    });
+    expect(migration.report.issues.filter((issue) => /symbology/i.test(issue.message))).toEqual([]);
+  });
+});
+
+describe('rich-text titles', () => {
+  it('turns HTML into plain text', async () => {
+    const { htmlToPlainText } = await import('./text.ts');
+    expect(
+      htmlToPlainText(
+        '<div class="attribute-custom-style"><font color="#ffffff" size="5"><b>RTD&nbsp;System &amp; Map</b></font><br></div>',
+      ),
+    ).toBe('RTD System & Map');
+    expect(htmlToPlainText('Plain title')).toBe('Plain title');
+    expect(htmlToPlainText('<script>alert(1)</script>Safe')).toBe('Safe');
+  });
+});

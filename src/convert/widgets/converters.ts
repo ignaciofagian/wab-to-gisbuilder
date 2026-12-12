@@ -166,6 +166,11 @@ const basemapGalleryConverter: WidgetConverter = async (widget, context) => {
  * Widgets whose viewer counterparts are generic: they get default configs
  * because their WAB configuration is server-specific (print services, etc.).
  */
+/** Map-control-only widgets: their WAB corner when on screen, otherwise the top right. */
+function controlPlacement(_widget: WabWidget, context: WidgetConverterContext): PlacementInput {
+  return { type: 'map-control', position: context.location === 'on-screen' ? context.corner : 'top-right' };
+}
+
 function genericConverter(
   type: string,
   placement: (widget: WabWidget, context: WidgetConverterContext) => PlacementInput,
@@ -355,6 +360,13 @@ export const widgetConverters: Record<string, WidgetConverter> = {
   Measurement: measureConverter,
   Print: printConverter,
   AttributeTable: attributeTableConverter,
+  FullScreen: genericConverter('fullscreen', controlPlacement),
+  ExtentNavigate: genericConverter('extent-navigate', controlPlacement),
+  Share: genericConverter(
+    'share',
+    defaultPlacement,
+    'Sharing uses a link to the current view; QR codes and embed code are not offered.',
+  ),
   ...analysisConverters,
 };
 
@@ -367,4 +379,5 @@ export const THEME_WIDGETS = new Set([
   'TabTheme',
   'SidebarController',
   'Header',
+  'DashboardHeader',
 ]);

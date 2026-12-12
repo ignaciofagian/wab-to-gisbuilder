@@ -34,6 +34,8 @@
         "config": "configs/Search/config_widgets_Search_Widget_1.json"
       },
       { "uri": "widgets/ZoomSlider/Widget", "position": { "right": 10, "top": 10 } },
+      { "uri": "widgets/FullScreen/Widget", "position": { "right": 10, "top": 160 } },
+      { "uri": "widgets/ExtentNavigate/Widget", "position": { "right": 10, "top": 200 } },
       { "uri": "widgets/HomeButton/Widget", "position": { "right": 10, "top": 80 } },
       {
         "uri": "widgets/MyLocation/Widget",
@@ -101,6 +103,7 @@
       { "uri": "widgets/Measurement/Widget", "label": "Measure" },
       { "uri": "widgets/Print/Widget", "label": "Print" },
       { "uri": "widgets/AddData/Widget", "label": "Add data" },
+      { "uri": "widgets/Share/Widget", "label": "Share" },
       {
         "uri": "widgets/Edit/Widget",
         "label": "Edit",

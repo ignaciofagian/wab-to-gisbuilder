@@ -48,6 +48,8 @@ export interface WabWidget {
 }
 
 export interface WabWidgetGroup {
+  /** Referenced by the Dashboard theme grid (`layoutDefinition`). */
+  id?: string;
   label?: string;
   widgets?: WabWidget[];
 }
@@ -80,6 +82,21 @@ export interface WabConfig {
   };
   widgetOnScreen?: { widgets?: WabWidget[]; groups?: WabWidgetGroup[] };
   widgetPool?: { widgets?: WabWidget[]; groups?: WabWidgetGroup[] };
+  /** Grid of the Dashboard theme (a GoldenLayout configuration). */
+  layoutDefinition?: { layout?: { config?: { content?: WabLayoutItem[] } } };
+}
+
+/** A GoldenLayout item: rows and columns of stacks; stacks hold widget groups or the map. */
+export interface WabLayoutItem {
+  type?: 'row' | 'column' | 'stack' | 'component';
+  /** Widget group id, or `map` for the map stack. */
+  id?: string;
+  componentName?: string;
+  /** Percent of the parent row. */
+  width?: number;
+  /** Percent of the parent column. */
+  height?: number;
+  content?: WabLayoutItem[];
 }
 
 // ---------------------------------------------------------------------------

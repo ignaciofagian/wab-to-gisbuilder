@@ -44,16 +44,32 @@ function byScreenPosition(a: WabWidget, b: WabWidget): number {
   return av - bv || ah - bh;
 }
 
-function flatten(section: WabConfig['widgetOnScreen'], context: MigrationContext): WabWidget[] {
+interface FlatWidget {
+  widget: WabWidget;
+  /** WAB widget group the widget belongs to. */
+  groupId?: string;
+}
+
+function flatten(
+  section: WabConfig['widgetOnScreen'],
+  context: MigrationContext,
+  dashboard: boolean,
+): FlatWidget[] {
   const groups = section?.groups ?? [];
-  if (groups.some((group) => (group.widgets?.length ?? 0) > 0)) {
+  // The Dashboard theme lays its groups out as cards; elsewhere each widget gets its own launcher.
+  if (!dashboard && groups.some((group) => (group.widgets?.length ?? 0) > 0)) {
     context.report.info(
       'widget',
       'Widget groups',
       'Widget groups are flattened: each widget gets its own launcher.',
     );
   }
-  return [...(section?.widgets ?? []), ...groups.flatMap((group) => group.widgets ?? [])];
+  return [
+    ...(section?.widgets ?? []).map((widget) => ({ widget })),
+    ...groups.flatMap((group) =>
+      (group.widgets ?? []).map((widget) => ({ widget, ...(group.id ? { groupId: group.id } : {}) })),
+    ),
+  ];
 }
 
 async function resolveConfig(
@@ -87,6 +103,13 @@ async function resolveConfig(
 export interface WidgetsResult {
   widgets: WidgetInstanceInput[];
   basemaps: BasemapInput[];
+  /** Panel widgets converted from each WAB widget group, by group id (Dashboard theme cards). */
+  groupWidgetIds: Map<string, string[]>;
+}
+
+export interface ConvertWidgetsOptions {
+  /** The app uses the Dashboard theme: grouped widgets stay panels, to fill the grid cards. */
+  dashboard?: boolean;
 }
 
 export async function convertWidgets(
@@ -96,22 +119,25 @@ export async function convertWidgets(
   layerIdMap: ReadonlyMap<string, string>,
   location: AppLocation | undefined,
   migration: MigrationContext,
+  { dashboard = false }: ConvertWidgetsOptions = {},
 ): Promise<WidgetsResult> {
   const widgets: WidgetInstanceInput[] = [];
   const basemaps: BasemapInput[] = [];
+  const groupWidgetIds = new Map<string, string[]>();
   const entries = [
-    ...flatten(wabConfig.widgetOnScreen, migration)
-      .sort(byScreenPosition)
-      .map((widget) => ({
-        widget,
-        location: 'on-screen' as const,
-      })),
-    ...flatten(wabConfig.widgetPool, migration).map((widget) => ({ widget, location: 'pool' as const })),
+    ...flatten(wabConfig.widgetOnScreen, migration, dashboard)
+      .sort((a, b) => byScreenPosition(a.widget, b.widget))
+      .map((entry) => ({ ...entry, location: 'on-screen' as const })),
+    ...flatten(wabConfig.widgetPool, migration, dashboard).map((entry) => ({
+      ...entry,
+      location: 'pool' as const,
+    })),
   ];
 
   let panelOrder = 0;
   const cornerOrder = new Map<MapCorner, number>();
-  for (const { widget, location: widgetLocation } of entries) {
+  for (const { widget, groupId, location: widgetLocation } of entries) {
+    const inDashboardCard = dashboard && groupId !== undefined;
     const name = widgetName(widget);
     const subject = widget.label ?? name ?? 'Widget';
     if (!name) continue;
@@ -150,7 +176,7 @@ export async function convertWidgets(
         let placement = converted.placement;
         // WAB opens on-screen widgets in a panel of their own, next to their icon on the map,
         // independent of the theme's widget panel: they become map buttons.
-        if (widgetLocation === 'on-screen' && placement.type === 'panel') {
+        if (widgetLocation === 'on-screen' && placement.type === 'panel' && !inDashboardCard) {
           placement = {
             type: 'map-button',
             position: context.corner,
@@ -163,6 +189,9 @@ export async function convertWidgets(
           widgets.push({ ...converted, placement: { ...placement, order } });
         } else if (placement.type === 'panel' || placement.type === 'dock') {
           widgets.push({ ...converted, placement: { ...placement, order: panelOrder++ } });
+          if (inDashboardCard && placement.type === 'panel') {
+            groupWidgetIds.set(groupId, [...(groupWidgetIds.get(groupId) ?? []), converted.id]);
+          }
         } else {
           widgets.push(converted);
         }
@@ -171,7 +200,7 @@ export async function convertWidgets(
       migration.report.unsupported('widget', subject, `Conversion failed: ${(error as Error).message}`);
     }
   }
-  return { widgets, basemaps };
+  return { widgets, basemaps, groupWidgetIds };
 }
 
 /** Widgets used when migrating a bare web map (no Web AppBuilder app). */

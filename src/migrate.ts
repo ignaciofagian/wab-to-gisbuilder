@@ -4,14 +4,17 @@ import {
   parseAppConfig,
   type AppConfig,
   type AppConfigInput,
+  type DashboardNode,
   type LayoutThemeId,
 } from '@ignaciofagian/gisbuilder-config';
 import type { ArcGisClient } from './arcgis/client.ts';
 import { convertAuth, stripTokens } from './convert/auth.ts';
+import { upgradeInsecureUrls } from './convert/urls.ts';
 import { convertAppInfo, convertInitialView, convertLayoutTheme, convertThemeColors } from './convert/app.ts';
 import { convertBasemaps, DEFAULT_GALLERY_PRESETS } from './convert/basemaps.ts';
 import { MigrationContext } from './convert/context.ts';
 import { convertOperationalLayers } from './convert/layers/index.ts';
+import { convertDashboardGrid, removeDashboardWidgets } from './convert/dashboard.ts';
 import { convertWidgets, defaultWidgets, widgetName } from './convert/widgets/index.ts';
 import { DEFAULT_PORTAL_URL, type ResolvedInput } from './input/resolve-input.ts';
 import { MigrationReport } from './report/report.ts';
@@ -74,9 +77,17 @@ export async function migrate(input: ResolvedInput, options: MigrateOptions): Pr
   );
   const layers = [...basemapResult.baseLayers, ...operational.layers, ...basemapResult.referenceLayers];
 
+  const layoutTheme =
+    options.layoutTheme ?? (wabConfig ? convertLayoutTheme(wabConfig, context) : DEFAULT_LAYOUT_THEME_ID);
+  const dashboard = wabConfig !== undefined && layoutTheme === 'dashboard';
   const widgetResult = wabConfig
-    ? await convertWidgets(wabConfig, webMap, layers, operational.layerIdMap, input.location, context)
-    : { widgets: defaultWidgets(), basemaps: [] };
+    ? await convertWidgets(wabConfig, webMap, layers, operational.layerIdMap, input.location, context, {
+        dashboard,
+      })
+    : { widgets: defaultWidgets(), basemaps: [], groupWidgetIds: new Map<string, string[]>() };
+  const dashboardGrid = dashboard
+    ? convertDashboardGrid(wabConfig, widgetResult.groupWidgetIds, context)
+    : undefined;
 
   const auth = convertAuth(
     wabConfig,
@@ -116,8 +127,8 @@ export async function migrate(input: ResolvedInput, options: MigrateOptions): Pr
     app,
     theme: convertThemeColors(wabConfig),
     layout: {
-      theme:
-        options.layoutTheme ?? (wabConfig ? convertLayoutTheme(wabConfig, context) : DEFAULT_LAYOUT_THEME_ID),
+      theme: layoutTheme,
+      ...(dashboardGrid ? { dashboard: dashboardGrid } : {}),
     },
     map: {
       ...(webMapReference ? { webMap: webMapReference } : {}),
@@ -137,7 +148,59 @@ export async function migrate(input: ResolvedInput, options: MigrateOptions): Pr
     },
   });
 
-  const parsed = parseAppConfig(draft);
+  const parsed = parseIsolatingFailures(upgradeInsecureUrls(draft, report), report);
   if (!parsed.success) throw new MigrationValidationError(parsed.issues);
   return { config: parsed.data, report };
+}
+
+const ITEM_ISSUE = /^(layers|widgets)\.(\d+)\b/;
+
+/**
+ * Validates the draft. A layer or widget that fails validation is dropped and
+ * reported, instead of failing the whole migration; anything else still fails.
+ */
+function parseIsolatingFailures(
+  draft: AppConfigInput,
+  report: MigrationReport,
+): ReturnType<typeof parseAppConfig> {
+  let current = draft;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const parsed = parseAppConfig(current);
+    if (parsed.success) return parsed;
+    const broken = { layers: new Map<number, string[]>(), widgets: new Map<number, string[]>() };
+    for (const issue of parsed.issues) {
+      const match = ITEM_ISSUE.exec(issue);
+      if (!match) return parsed;
+      const list = broken[match[1] as 'layers' | 'widgets'];
+      const index = Number(match[2]);
+      list.set(index, [...(list.get(index) ?? []), issue]);
+    }
+    const layers = current.layers ?? [];
+    const widgets = current.widgets ?? [];
+    for (const [index, issues] of broken.layers) {
+      report.unsupported(
+        'layer',
+        layers[index]?.title ?? `Layer ${index + 1}`,
+        `The layer could not be converted and was dropped (${issues.join('; ')}).`,
+      );
+    }
+    for (const [index, issues] of broken.widgets) {
+      const widget = widgets[index];
+      report.unsupported(
+        'widget',
+        widget?.title ?? widget?.type ?? `Widget ${index + 1}`,
+        `The widget could not be converted and was dropped (${issues.join('; ')}).`,
+      );
+    }
+    const removedWidgetIds = new Set([...broken.widgets.keys()].flatMap((index) => widgets[index]?.id ?? []));
+    const grid = current.layout?.dashboard;
+    const prunedGrid = grid ? removeDashboardWidgets(grid as DashboardNode, removedWidgetIds) : null;
+    current = {
+      ...current,
+      ...(grid ? { layout: { ...current.layout, dashboard: prunedGrid ?? undefined } } : {}),
+      layers: layers.filter((_, index) => !broken.layers.has(index)),
+      widgets: widgets.filter((_, index) => !broken.widgets.has(index)),
+    };
+  }
+  return parseAppConfig(current);
 }

@@ -126,7 +126,9 @@ describe('migrate (sample Web AppBuilder app)', () => {
         'coordinates',
         'draw',
         'edit',
+        'extent-navigate',
         'filter',
+        'fullscreen',
         'home',
         'layer-list',
         'legend',
@@ -138,12 +140,15 @@ describe('migrate (sample Web AppBuilder app)', () => {
         'scale-bar',
         'search',
         'select',
+        'share',
         'splash',
         'swipe',
         'zoom',
       ].sort(),
     );
     expect(byType.get('zoom')?.placement).toEqual({ type: 'map-control', position: 'top-right', order: 0 });
+    expect(byType.get('fullscreen')?.placement).toMatchObject({ type: 'map-control', position: 'top-right' });
+    expect(byType.get('share')?.placement.type).toBe('panel');
     expect(byType.get('scale-bar')?.config).toMatchObject({ unit: 'imperial' });
     expect(byType.get('layer-list')?.placement).toMatchObject({ type: 'panel', openOnStart: true });
     expect(byType.get('attribute-table')?.placement.type).toBe('dock');

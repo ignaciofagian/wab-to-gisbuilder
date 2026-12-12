@@ -3,6 +3,7 @@ import type { Extent, PortalItem, WabConfig, WebMap } from '../arcgis/types.ts';
 import type { AppLocation } from '../input/app-location.ts';
 import { readableForeground } from './color.ts';
 import type { MigrationContext } from './context.ts';
+import { htmlToPlainText } from './text.ts';
 
 /**
  * WAB theme → layout theme. Themes without a direct counterpart map onto the
@@ -17,7 +18,7 @@ const THEME_MAP: Record<string, { theme: LayoutThemeId; approximate?: true }> = 
   BoxTheme: { theme: 'jewelry-box', approximate: true },
   BillboardTheme: { theme: 'launchpad', approximate: true },
   PlateauTheme: { theme: 'foldable', approximate: true },
-  DashboardTheme: { theme: 'foldable', approximate: true },
+  DashboardTheme: { theme: 'dashboard' },
   PocketTheme: { theme: 'foldable', approximate: true },
 };
 
@@ -69,17 +70,22 @@ export function convertThemeColors(config: WabConfig | undefined): AppConfigInpu
   };
 }
 
+function plain(value: string | undefined): string {
+  return value ? htmlToPlainText(value) : '';
+}
+
 export function convertAppInfo(
   config: WabConfig | undefined,
   webMapItem: PortalItem | undefined,
   location: AppLocation | undefined,
   context: MigrationContext,
 ): AppConfigInput['app'] {
-  const title = config?.title?.trim() || webMapItem?.title?.trim() || 'Map';
+  // Titles are often rich text (the Dashboard theme header stores HTML).
+  const title = plain(config?.title) || plain(webMapItem?.title) || 'Map';
   const logo = config?.logo ? location?.resolveUrl(config.logo) : undefined;
   if (config?.logo && !logo)
     context.report.warn('app', 'Logo', `The logo "${config.logo}" could not be resolved.`);
-  const subtitle = config?.subtitle?.trim() || webMapItem?.snippet?.trim();
+  const subtitle = plain(config?.subtitle) || plain(webMapItem?.snippet);
   return { title, ...(subtitle ? { subtitle } : {}), ...(logo ? { logo } : {}) };
 }
 
