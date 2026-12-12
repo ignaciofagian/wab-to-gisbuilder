@@ -8,7 +8,7 @@ import {
   type LayoutThemeId,
 } from '@ignaciofagian/gisbuilder-config';
 import type { ArcGisClient } from './arcgis/client.ts';
-import { convertAuth, stripTokens } from './convert/auth.ts';
+import { convertAuth, stripLayerTokens, stripTokens } from './convert/auth.ts';
 import { upgradeInsecureUrls } from './convert/urls.ts';
 import { convertAppInfo, convertInitialView, convertLayoutTheme, convertThemeColors } from './convert/app.ts';
 import { convertBasemaps, DEFAULT_GALLERY_PRESETS } from './convert/basemaps.ts';
@@ -54,7 +54,8 @@ export class MigrationValidationError extends Error {
 export async function migrate(input: ResolvedInput, options: MigrateOptions): Promise<MigrationResult> {
   const report = new MigrationReport();
   const context = new MigrationContext(options.client, report);
-  const { wabConfig, webMap } = input;
+  const { wabConfig } = input;
+  const webMap = stripLayerTokens(input.webMap, report);
 
   if (wabConfig?.map?.['3D'])
     report.unsupported('map', 'Scene', 'The app uses a 3D scene; only 2D web maps are supported.');

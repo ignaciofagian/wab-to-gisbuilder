@@ -63,6 +63,34 @@ describe('convertDashboardGrid', () => {
     });
   });
 
+  it('fills only the first stack that shows a group', () => {
+    const app: WabConfig = {
+      layoutDefinition: {
+        layout: {
+          config: {
+            content: [
+              {
+                type: 'row',
+                content: [
+                  { type: 'stack', id: 'dd_group_1', width: 30, content: [] },
+                  { type: 'stack', id: 'map', width: 40, content: [] },
+                  { type: 'stack', id: 'dd_group_1', width: 30, content: [] },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    };
+    expect(convertDashboardGrid(app, new Map([['dd_group_1', ['legend']]]), createTestContext({}))).toEqual({
+      type: 'row',
+      children: [
+        { type: 'widgets', size: 30, widgetIds: ['legend'] },
+        { type: 'map', size: 40 },
+      ],
+    });
+  });
+
   it('falls back to the default grid when there is no map', () => {
     const context = createTestContext({});
     expect(convertDashboardGrid({ layoutDefinition: {} }, new Map(), context)).toBeUndefined();

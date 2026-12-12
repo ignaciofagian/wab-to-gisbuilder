@@ -1,5 +1,6 @@
 import type { AuthInput } from '@ignaciofagian/gisbuilder-config';
-import type { PortalItem, WabConfig } from '../arcgis/types.ts';
+import type { OperationalLayer, PortalItem, WabConfig, WebMap } from '../arcgis/types.ts';
+import type { MigrationReport } from '../report/report.ts';
 import type { MigrationContext } from './context.ts';
 
 function httpsPortal(url: string | undefined): string | undefined {
@@ -101,4 +102,44 @@ export function stripTokens<T>(value: T): T {
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, stripTokens(item)])) as T;
   }
   return value;
+}
+
+/**
+ * Removes tokens embedded in the service URLs of the web map's layers before
+ * anything is built from them. A path appended after the query string
+ * (`…/MapServer?token=x/tile/{z}/{y}/{x}`) would otherwise be cut off along
+ * with the token when the output is cleaned, leaving a broken URL. Secured
+ * services ask for sign-in in the viewer instead.
+ */
+export function stripLayerTokens(webMap: WebMap, report: MigrationReport): WebMap {
+  const stripped = new Set<string>();
+  const clean = (layer: OperationalLayer): OperationalLayer => {
+    const next: OperationalLayer = { ...layer };
+    for (const key of ['url', 'styleUrl'] as const) {
+      const value = next[key];
+      if (typeof value !== 'string') continue;
+      const cleaned = stripTokens(value);
+      if (cleaned !== value) {
+        stripped.add(layer.title ?? layer.id ?? cleaned);
+        next[key] = cleaned;
+      }
+    }
+    if (next.layers) next.layers = next.layers.map((sublayer) => ({ ...sublayer, ...clean(sublayer) }));
+    return next;
+  };
+  const result: WebMap = {
+    ...webMap,
+    ...(webMap.operationalLayers ? { operationalLayers: webMap.operationalLayers.map(clean) } : {}),
+    ...(webMap.baseMap
+      ? { baseMap: { ...webMap.baseMap, baseMapLayers: (webMap.baseMap.baseMapLayers ?? []).map(clean) } }
+      : {}),
+  };
+  for (const subject of stripped) {
+    report.info(
+      'layer',
+      subject,
+      'The service URL carried a token, which is not kept; secured services ask for sign-in in the viewer.',
+    );
+  }
+  return result;
 }

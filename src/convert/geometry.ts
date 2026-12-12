@@ -70,8 +70,20 @@ export class Projector {
 
     const definition = await this.definition(wkid);
     if (!definition) return null;
-    const converter = proj4(definition, 'EPSG:4326');
-    return (x, y) => converter.forward([x, y]) as [number, number];
+    // proj4 throws on projections it does not implement: treat them as unknown.
+    let converter: proj4.Converter;
+    try {
+      converter = proj4(definition, 'EPSG:4326');
+    } catch {
+      return null;
+    }
+    return (x, y) => {
+      try {
+        return converter.forward([x, y]) as [number, number];
+      } catch {
+        return [Number.NaN, Number.NaN];
+      }
+    };
   }
 
   async extentToBounds(extent: Extent | undefined, fallbackSr?: SpatialReference): Promise<Bounds | null> {

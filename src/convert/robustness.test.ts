@@ -3,6 +3,7 @@ import { MigrationReport } from '../report/report.ts';
 import { createTestContext } from '../test-utils.ts';
 import { layerConverters } from './layers/index.ts';
 import type { LayerConverterContext } from './layers/types.ts';
+import { stripLayerTokens } from './auth.ts';
 import { upgradeInsecureUrls } from './urls.ts';
 
 describe('upgradeInsecureUrls', () => {
@@ -195,5 +196,30 @@ describe('rich-text titles', () => {
     ).toBe('RTD System & Map');
     expect(htmlToPlainText('Plain title')).toBe('Plain title');
     expect(htmlToPlainText('<script>alert(1)</script>Safe')).toBe('Safe');
+  });
+});
+
+describe('stripLayerTokens', () => {
+  it('removes tokens from layer URLs before paths are appended to them', () => {
+    const report = new MigrationReport();
+    const webMap = stripLayerTokens(
+      {
+        operationalLayers: [
+          { title: 'Secured', url: 'https://h/arcgis/rest/services/X/MapServer?token=abc' },
+          {
+            title: 'Group',
+            layers: [{ url: 'https://h/arcgis/rest/services/Y/FeatureServer/0?token=abc&f=json' }],
+          },
+        ],
+        baseMap: { baseMapLayers: [{ url: 'https://h/arcgis/rest/services/Base/MapServer?token=abc' }] },
+      },
+      report,
+    );
+    expect(webMap.operationalLayers?.[0]?.url).toBe('https://h/arcgis/rest/services/X/MapServer');
+    expect(webMap.operationalLayers?.[1]?.layers?.[0]?.url).toBe(
+      'https://h/arcgis/rest/services/Y/FeatureServer/0?f=json',
+    );
+    expect(webMap.baseMap?.baseMapLayers?.[0]?.url).toBe('https://h/arcgis/rest/services/Base/MapServer');
+    expect(report.issues.filter((issue) => issue.scope === 'layer')).toHaveLength(3);
   });
 });

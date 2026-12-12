@@ -11,6 +11,8 @@ function convertItem(
   item: WabLayoutItem,
   sizeKey: 'width' | 'height' | undefined,
   groupWidgetIds: ReadonlyMap<string, readonly string[]>,
+  /** Widgets not unplaced yet; each one is removed when it gets a card. */
+  unplaced: Set<string>,
 ): DashboardNode | null {
   const rawSize = sizeKey ? item[sizeKey] : undefined;
   const size = typeof rawSize === 'number' && rawSize > 0 ? Math.min(rawSize, 100) : undefined;
@@ -19,7 +21,7 @@ function convertItem(
   if (item.type === 'row' || item.type === 'column') {
     const childSizeKey = item.type === 'row' ? 'width' : 'height';
     const children = (item.content ?? []).flatMap(
-      (child) => convertItem(child, childSizeKey, groupWidgetIds) ?? [],
+      (child) => convertItem(child, childSizeKey, groupWidgetIds, unplaced) ?? [],
     );
     if (children.length === 0) return null;
     // Converted children keep the share they had among their original siblings.
@@ -27,7 +29,8 @@ function convertItem(
     return sized({ type: item.type, children });
   }
   if (isMapStack(item)) return sized({ type: 'map' });
-  const widgetIds = item.id ? (groupWidgetIds.get(item.id) ?? []) : [];
+  // A group shown by two stacks fills only the first: each widget is mounted once.
+  const widgetIds = (item.id ? (groupWidgetIds.get(item.id) ?? []) : []).filter((id) => unplaced.delete(id));
   return widgetIds.length > 0 ? sized({ type: 'widgets', widgetIds: [...widgetIds] }) : null;
 }
 
@@ -43,7 +46,7 @@ function clean(node: DashboardNode): DashboardNode {
 /**
  * Converts the Dashboard theme grid (`layoutDefinition`) to the GisBuilder
  * dashboard grid. Cards hold the widgets converted from the WAB widget group
- * placed in each stack; stacks whose widgets could not be migrated are left
+ * unplaced in each stack; stacks whose widgets could not be migrated are left
  * out. Returns `undefined` when the grid has no map, so the theme default is used.
  */
 export function convertDashboardGrid(
@@ -53,7 +56,7 @@ export function convertDashboardGrid(
 ): DashboardNode | undefined {
   const content = config.layoutDefinition?.layout?.config?.content ?? [];
   const root: WabLayoutItem = content.length === 1 ? content[0]! : { type: 'row', content };
-  const grid = convertItem(root, undefined, groupWidgetIds);
+  const grid = convertItem(root, undefined, groupWidgetIds, new Set([...groupWidgetIds.values()].flat()));
   const hasMap = grid !== null && dashboardNodes(grid).some((node) => node.type === 'map');
   if (!grid || !hasMap) {
     context.report.info(
