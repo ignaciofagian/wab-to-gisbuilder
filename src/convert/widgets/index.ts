@@ -25,6 +25,24 @@ export function positionToCorner(position: WabPosition | undefined): MapCorner {
   return `${vertical}-${horizontal}`;
 }
 
+/**
+ * Sort key of an on-screen widget inside its corner: from the map edge
+ * inwards, so the corner stacks them as WAB placed them (top corners top to
+ * bottom, bottom corners bottom to top), then from the side edge inwards.
+ */
+function screenRank(position: WabPosition | undefined): [number, number] {
+  const corner = positionToCorner(position);
+  const vertical = corner.startsWith('top') ? (position?.top ?? 0) : -(position?.bottom ?? 0);
+  const horizontal = corner.endsWith('left') ? (position?.left ?? 0) : (position?.right ?? 0);
+  return [vertical, horizontal];
+}
+
+function byScreenPosition(a: WabWidget, b: WabWidget): number {
+  const [av, ah] = screenRank(a.position);
+  const [bv, bh] = screenRank(b.position);
+  return av - bv || ah - bh;
+}
+
 function flatten(section: WabConfig['widgetOnScreen'], context: MigrationContext): WabWidget[] {
   const groups = section?.groups ?? [];
   if (groups.some((group) => (group.widgets?.length ?? 0) > 0)) {
@@ -81,10 +99,12 @@ export async function convertWidgets(
   const widgets: WidgetInstanceInput[] = [];
   const basemaps: BasemapInput[] = [];
   const entries = [
-    ...flatten(wabConfig.widgetOnScreen, migration).map((widget) => ({
-      widget,
-      location: 'on-screen' as const,
-    })),
+    ...flatten(wabConfig.widgetOnScreen, migration)
+      .sort(byScreenPosition)
+      .map((widget) => ({
+        widget,
+        location: 'on-screen' as const,
+      })),
     ...flatten(wabConfig.widgetPool, migration).map((widget) => ({ widget, location: 'pool' as const })),
   ];
 
@@ -125,8 +145,17 @@ export async function convertWidgets(
     };
     try {
       for (const converted of await converter(widget, context)) {
-        const placement = converted.placement;
-        if (placement.type === 'map-control') {
+        let placement = converted.placement;
+        // WAB opens on-screen widgets in a panel of their own, next to their icon on the map,
+        // independent of the theme's widget panel: they become map buttons.
+        if (widgetLocation === 'on-screen' && placement.type === 'panel') {
+          placement = {
+            type: 'map-button',
+            position: context.corner,
+            ...(placement.openOnStart ? { openOnStart: true } : {}),
+          };
+        }
+        if (placement.type === 'map-control' || placement.type === 'map-button') {
           const order = cornerOrder.get(placement.position) ?? 0;
           cornerOrder.set(placement.position, order + 1);
           widgets.push({ ...converted, placement: { ...placement, order } });

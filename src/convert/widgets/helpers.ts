@@ -13,6 +13,12 @@ export type PlacementInput =
       position: Extract<WidgetPlacement, { type: 'map-control' }>['position'];
       order?: number;
     }
+  | {
+      type: 'map-button';
+      position: Extract<WidgetPlacement, { type: 'map-button' }>['position'];
+      order?: number;
+      openOnStart?: boolean;
+    }
   | { type: 'panel'; order?: number; openOnStart?: boolean }
   | { type: 'dock'; order?: number; openOnStart?: boolean }
   | { type: 'overlay' };
@@ -40,7 +46,7 @@ export function defaultPlacement(widget: WabWidget, context: WidgetConverterCont
     : { type: 'panel', ...(widget.openAtStart ? { openOnStart: true } : {}) };
 }
 
-/** Panel-only widgets stay panels even when WAB placed them on screen. */
+/** Widgets that only render in a panel. On screen, the widget conversion turns them into map buttons. */
 export function panelPlacement(widget: WabWidget): PlacementInput {
   return { type: 'panel', ...(widget.openAtStart ? { openOnStart: true } : {}) };
 }
