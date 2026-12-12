@@ -1,9 +1,6 @@
-import { existsSync, statSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
 import type { ArcGisClient } from '../arcgis/client.ts';
 import type { PortalItem, WabConfig, WebMap } from '../arcgis/types.ts';
-import { LocalAppLocation, RemoteAppLocation, type AppLocation } from './app-location.ts';
+import { RemoteAppLocation, type AppLocation } from './app-location.ts';
 
 export const DEFAULT_PORTAL_URL = 'https://www.arcgis.com';
 
@@ -58,15 +55,15 @@ export function describeInput(input: string, portalUrl = DEFAULT_PORTAL_URL): In
     const folder = url.pathname.replace(/\/(index\.html?)?$/i, '/');
     return { kind: 'config-url', url: new URL(`${folder}config.json`, url.origin).href };
   }
-  return { kind: 'local', path: resolve(trimmed) };
+  return { kind: 'local', path: trimmed };
 }
 
-function portalOf(config: WabConfig, fallback?: string): string | undefined {
+export function portalOf(config: WabConfig, fallback?: string): string | undefined {
   const portal = config.map?.portalUrl ?? config.portalUrl ?? fallback;
   return portal ? trimSlash(portal.startsWith('//') ? `https:${portal}` : portal) : undefined;
 }
 
-async function loadWebMap(
+export async function loadWebMap(
   config: WabConfig,
   options: ResolveInputOptions,
   portalUrl: string | undefined,
@@ -81,7 +78,9 @@ async function loadWebMap(
 async function loadWebMapOverride(value: string, options: ResolveInputOptions, portalUrl?: string) {
   if (ITEM_ID.test(value))
     return loadWebMapItem(value, portalUrl ?? options.portalUrl ?? DEFAULT_PORTAL_URL, options.client);
-  return { webMap: JSON.parse(await readFile(resolve(value), 'utf8')) as WebMap };
+  // Local files are only read where there is a file system (the CLI and the import service).
+  const { readLocalWebMap } = await import('./local-input.ts');
+  return { webMap: await readLocalWebMap(value) };
 }
 
 async function loadWebMapItem(itemId: string, portalUrl: string, client: ArcGisClient) {
@@ -93,7 +92,7 @@ async function loadWebMapItem(itemId: string, portalUrl: string, client: ArcGisC
   return { webMap, webMapItem };
 }
 
-function isWabConfig(value: unknown): value is WabConfig {
+export function isWabConfig(value: unknown): value is WabConfig {
   return Boolean(
     value &&
     typeof value === 'object' &&
@@ -101,28 +100,8 @@ function isWabConfig(value: unknown): value is WabConfig {
   );
 }
 
-function isWebMap(value: unknown): value is WebMap {
+export function isWebMap(value: unknown): value is WebMap {
   return Boolean(value && typeof value === 'object' && ('operationalLayers' in value || 'baseMap' in value));
-}
-
-async function fromLocal(path: string, options: ResolveInputOptions): Promise<ResolvedInput> {
-  if (!existsSync(path)) throw new Error(`File or folder not found: ${path}`);
-  const file = statSync(path).isDirectory() ? join(path, 'config.json') : path;
-  const json: unknown = JSON.parse(await readFile(file, 'utf8'));
-
-  const source = relative(process.cwd(), file) || file;
-  if (isWebMap(json) && !isWabConfig(json))
-    return { source, webMap: json, ...(options.portalUrl ? { portalUrl: options.portalUrl } : {}) };
-  if (!isWabConfig(json)) throw new Error(`${file} is neither a Web AppBuilder config nor a web map.`);
-
-  const portalUrl = portalOf(json, options.portalUrl);
-  return {
-    source,
-    wabConfig: json,
-    ...(await loadWebMap(json, options, portalUrl)),
-    ...(portalUrl ? { portalUrl } : {}),
-    location: new LocalAppLocation(dirname(file)),
-  };
 }
 
 async function fromConfigUrl(url: string, options: ResolveInputOptions): Promise<ResolvedInput> {
@@ -180,7 +159,10 @@ export async function resolveInput(input: string, options: ResolveInputOptions):
       return fromItem(descriptor.itemId, descriptor.portalUrl, options);
     case 'config-url':
       return fromConfigUrl(descriptor.url, options);
-    case 'local':
+    case 'local': {
+      // Loaded on demand so the converter also runs in browsers, where only links and item ids work.
+      const { fromLocal } = await import('./local-input.ts');
       return fromLocal(descriptor.path, options);
+    }
   }
 }
