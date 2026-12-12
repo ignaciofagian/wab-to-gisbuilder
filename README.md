@@ -1,5 +1,10 @@
 # wab-to-gisbuilder
 
+[![Latest release](https://img.shields.io/github/v/release/ignaciofagian/wab-to-gisbuilder?sort=semver)](https://github.com/ignaciofagian/wab-to-gisbuilder/releases)
+[![License: AGPL-3.0](https://img.shields.io/github/license/ignaciofagian/wab-to-gisbuilder)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/ignaciofagian/wab-to-gisbuilder?style=flat)](https://github.com/ignaciofagian/wab-to-gisbuilder/stargazers)
+[![Convert online](https://img.shields.io/badge/convert-online-2257d6)](https://gisbuilder-landing.gisbuilder-landing.workers.dev/migrate/)
+
 Migration toolkit that converts ArcGIS Web AppBuilder applications and ArcGIS web maps into [GisBuilder](https://github.com/ignaciofagian/gisbuilder) applications.
 
 Web AppBuilder is being retired. `wab-to-gisbuilder` reads an existing app, and the web map it uses, and writes a GisBuilder `app.json` together with a migration report that lists everything that could not be carried over unchanged. The result runs on [MapLibre GL JS](https://maplibre.org/) with the GisBuilder viewer and can be edited further in the GisBuilder visual builder.
@@ -27,6 +32,8 @@ To see what a converted app looks like, open the [Restless Earth demo](https://g
 - [Secured content](#secured-content)
 - [Library usage and extension](#library-usage-and-extension)
 - [Development](#development)
+- [Releases](#releases)
+- [Contributing](#contributing)
 - [License](#license)
 - [Trademarks](#trademarks)
 
@@ -195,13 +202,27 @@ Converters receive an injected `ArcGisClient`, so they can be unit tested with c
 | `pnpm format`    | Format with Prettier                            |
 | `pnpm check`     | Typecheck, lint and test                        |
 
+## Releases
+
+Versions are published on the [releases page](https://github.com/ignaciofagian/wab-to-gisbuilder/releases) and listed in the [changelog](CHANGELOG.md). Each release carries the browser worker, `converter-worker.js`, ready to serve next to the GisBuilder builder.
+
+To hear about new versions, choose **Watch → Custom → Releases** at the top of the repository.
+
+## Contributing
+
+The most useful help is a Web AppBuilder app that does not convert well. Try it in the [online migration tool](https://gisbuilder-landing.gisbuilder-landing.workers.dev/migrate/), then [open an issue](https://github.com/ignaciofagian/gisbuilder/issues/new?template=wab_conversion.yml) with the app link, when it is public, and the migration report.
+
+Pull requests are welcome: keep each change focused, add a test next to the converter you change, and run `pnpm test` and `pnpm lint` before opening it. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/).
+
+If the converter saved you work, a star on this repository and on [GisBuilder](https://github.com/ignaciofagian/gisbuilder) helps other people find it.
+
 ## License
 
 Copyright (C) 2026 Ignacio Fagian.
 
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License, version 3, as published by the Free Software Foundation. See [LICENSE](LICENSE).
 
-Commercial licenses are available for organizations that cannot comply with the AGPL, for example to embed the converter in proprietary products or services. Contact the copyright holder for details.
+Commercial licenses are available for organizations that cannot comply with the AGPL, for example to embed the converter in proprietary products or services. [Get in touch](https://gisbuilder-landing.gisbuilder-landing.workers.dev/#contact).
 
 ## Trademarks
 
