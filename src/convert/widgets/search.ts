@@ -198,7 +198,8 @@ function isLocator(source: Record<string, unknown>): boolean {
   return source.type === 'locator' || (url !== undefined && /\/GeocodeServer\/?$/i.test(url));
 }
 
-function convertSource(
+/** One WAB search source (a locator or a layer), as configured in the Search widget and in Near Me. */
+export function convertSource(
   source: Record<string, unknown>,
   context: WidgetConverterContext,
   subject: string,

@@ -13,6 +13,8 @@ import {
   panelPlacement,
   type PlacementInput,
 } from './helpers.ts';
+import { infoSummaryConverter } from './info-summary.ts';
+import { nearMeConverter } from './near-me.ts';
 import { geocoderConverter, searchConverter } from './search.ts';
 import { timeSliderConverter } from './time-slider.ts';
 import type { WidgetConverter, WidgetConverterContext } from './types.ts';
@@ -350,6 +352,7 @@ export const widgetConverters: Record<string, WidgetConverter> = {
   Coordinate: coordinatesConverter,
   Search: searchConverter,
   Geocoder: geocoderConverter,
+  NearMe: nearMeConverter,
   Splash: splashConverter,
   Legend: legendConverter,
   LayerList: layerListConverter,
@@ -365,6 +368,7 @@ export const widgetConverters: Record<string, WidgetConverter> = {
   TimeSlider: timeSliderConverter,
   Chart: chartConverter,
   Infographic: infographicConverter,
+  InfoSummary: infoSummaryConverter,
   FullScreen: genericConverter('fullscreen', controlPlacement),
   ExtentNavigate: genericConverter('extent-navigate', controlPlacement),
   Share: genericConverter(
