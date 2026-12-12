@@ -59,13 +59,23 @@ export function convertLayoutTheme(config: WabConfig | undefined, context: Migra
   return mapped.theme;
 }
 
+/**
+ * Light or dark. The Dashboard theme is dark unless its "light" style is
+ * chosen (its manifest lists only "default", the dark one, and "light").
+ */
+export function themeMode(config: WabConfig | undefined): 'light' | 'dark' {
+  if (config?.theme?.name !== 'DashboardTheme') return 'light';
+  return config.theme.styles?.[0] === 'light' ? 'light' : 'dark';
+}
+
 export function convertThemeColors(config: WabConfig | undefined): AppConfigInput['theme'] {
+  const mode = themeMode(config);
   const style = config?.theme?.styles?.[0];
   const color = config?.theme?.customStyles?.mainBackgroundColor ?? (style ? STYLE_COLORS[style] : undefined);
-  if (!color || !/^#[0-9a-f]{3,8}$/i.test(color)) return { mode: 'light', colors: {} };
+  if (!color || !/^#[0-9a-f]{3,8}$/i.test(color)) return { mode, colors: {} };
   const foreground = readableForeground(color);
   return {
-    mode: 'light',
+    mode,
     colors: { primary: color, primaryForeground: foreground, header: color, headerForeground: foreground },
   };
 }
