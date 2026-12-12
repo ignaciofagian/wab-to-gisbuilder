@@ -95,6 +95,26 @@ describe('convertRenderer', () => {
     expect(validateStyleLayers(result.style)).toEqual([]);
   });
 
+  it('skips an empty class whose bounds repeat', () => {
+    const result = convertRenderer(
+      {
+        type: 'classBreaks',
+        field: 'POP',
+        minValue: 0,
+        classBreakInfos: [
+          { classMaxValue: 100, symbol: fill([255, 255, 0, 255]) },
+          { classMaxValue: 100, symbol: fill([0, 255, 0, 255]) },
+          { classMaxValue: 1000, symbol: fill([255, 0, 0, 255]) },
+        ],
+      } as never,
+      'polygon',
+      symbolContext(),
+    );
+    const color = result.style[0]?.paint?.['fill-color'] as unknown[];
+    expect(color.slice(2)).toEqual(['#ffff00', color[3], '#ff0000']);
+    expect(validateStyleLayers(result.style)).toEqual([]);
+  });
+
   it('applies a color visual variable as an interpolation', () => {
     const result = convertRenderer(
       {

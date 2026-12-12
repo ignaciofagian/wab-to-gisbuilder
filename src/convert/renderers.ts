@@ -130,7 +130,10 @@ function applyVisualVariable(result: RendererResult, variable: VisualVariable, c
     return;
   }
   const input = ['to-number', ['get', variable.field]];
-  const stops = [...(variable.stops ?? [])].sort((a, b) => a.value - b.value);
+  // Interpolation needs strictly ascending inputs: a repeated value keeps its last stop.
+  const stops = [...(variable.stops ?? [])]
+    .sort((a, b) => a.value - b.value)
+    .filter((stop, index, sorted) => sorted[index + 1]?.value !== stop.value);
 
   if (variable.type === 'colorInfo' && stops.length > 0) {
     const ramp = stops.flatMap((stop) => [stop.value, esriColorToCss(stop.color) ?? 'rgba(0, 0, 0, 0)']);
@@ -150,7 +153,8 @@ function applyVisualVariable(result: RendererResult, variable: VisualVariable, c
     typeof variable.maxSize === 'number'
   ) {
     const min = variable.minDataValue ?? 0;
-    const max = variable.maxDataValue ?? min + 1;
+    const max =
+      variable.maxDataValue !== undefined && variable.maxDataValue > min ? variable.maxDataValue : min + 1;
     for (const layer of result.style) {
       if (layer.type === 'circle' && layer.paint) {
         layer.paint['circle-radius'] = [
@@ -389,9 +393,18 @@ function selectExpression(
       fallback,
     ];
   }
-  const stops = selector.lowerBounds
-    .slice(1)
-    .flatMap((bound, index) => [exclusive(bound), outputs[index + 1]]);
+  // A step needs strictly ascending inputs. When two bounds are equal the class
+  // between them is empty, so the next class takes its place.
+  const stops: unknown[] = [];
+  let previous = selector.lowerBounds[0];
+  selector.lowerBounds.slice(1).forEach((bound, index) => {
+    if (previous !== undefined && bound <= previous) {
+      if (stops.length > 0) stops[stops.length - 1] = outputs[index + 1];
+      return;
+    }
+    previous = bound;
+    stops.push(exclusive(bound), outputs[index + 1]);
+  });
   const stepped = stops.length > 0 ? ['step', selector.input, outputs[0], ...stops] : outputs[0];
   // Values outside every class range use the default symbol.
   return hasFallback ? ['case', anyClassFilter(selector), stepped, fallback] : stepped;
