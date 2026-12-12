@@ -24,6 +24,8 @@ export interface WidgetConverterContext {
   addBasemap: (basemap: BasemapInput) => void;
   /** Resolves an app-relative URL (logos, thumbnails) when the app location is known. */
   resolveUrl: (path: string) => string | undefined;
+  /** The app's portal, for organization settings such as its geocoders. */
+  portalUrl: string;
 }
 
 /**

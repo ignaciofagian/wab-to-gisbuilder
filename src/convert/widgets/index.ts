@@ -6,6 +6,7 @@ import type {
 } from '@ignaciofagian/gisbuilder-config';
 import type { WabConfig, WabPosition, WabWidget, WebMap } from '../../arcgis/types.ts';
 import type { AppLocation } from '../../input/app-location.ts';
+import { DEFAULT_PORTAL_URL } from '../../input/resolve-input.ts';
 import type { MigrationContext } from '../context.ts';
 import { THEME_WIDGETS, widgetConverters } from './converters.ts';
 import type { WidgetConverterContext } from './types.ts';
@@ -142,6 +143,7 @@ export async function convertWidgets(
       config: await resolveConfig(widget, location, migration),
       addBasemap: (basemap) => basemaps.push(basemap),
       resolveUrl: (path) => location?.resolveUrl(path),
+      portalUrl: wabConfig.portalUrl ?? wabConfig.map?.portalUrl ?? DEFAULT_PORTAL_URL,
     };
     try {
       for (const converted of await converter(widget, context)) {

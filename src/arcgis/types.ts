@@ -305,6 +305,34 @@ export interface WebMap {
   spatialReference?: SpatialReference;
   initialState?: { viewpoint?: { targetGeometry?: Extent } };
   bookmarks?: Array<{ name?: string; extent?: Extent; viewpoint?: { targetGeometry?: Extent } }>;
+  applicationProperties?: { viewing?: { search?: WebMapSearch } };
+}
+
+/**
+ * The web map's own search settings (Map Viewer, "Application settings"):
+ * the layers apps may search, by one field each, and whether the
+ * organization's geocoders are searched as well.
+ */
+export interface WebMapSearch {
+  enabled?: boolean;
+  disablePlaceFinder?: boolean;
+  hintText?: string;
+  layers?: Array<{
+    /** Operational layer id. */
+    id?: string;
+    /** Layer index within a map service layer. */
+    subLayer?: number;
+    field?: { name?: string; exactMatch?: boolean; type?: string };
+  }>;
+}
+
+/** A geocoder an organization set up for its apps (`portals/self` → `helperServices.geocode`). */
+export interface PortalGeocoder {
+  url?: string;
+  name?: string;
+  placeholder?: string;
+  /** False for geocoders meant only for batch geocoding. */
+  placefinding?: boolean;
 }
 
 // ---------------------------------------------------------------------------

@@ -12,7 +12,7 @@ import {
   panelPlacement,
   type PlacementInput,
 } from './helpers.ts';
-import { searchConverter } from './search.ts';
+import { geocoderConverter, searchConverter } from './search.ts';
 import type { WidgetConverter, WidgetConverterContext } from './types.ts';
 
 const zoomConverter: WidgetConverter = (widget, context) => [
@@ -342,6 +342,7 @@ export const widgetConverters: Record<string, WidgetConverter> = {
   Scalebar: scaleBarConverter,
   Coordinate: coordinatesConverter,
   Search: searchConverter,
+  Geocoder: geocoderConverter,
   Splash: splashConverter,
   Legend: legendConverter,
   LayerList: layerListConverter,
