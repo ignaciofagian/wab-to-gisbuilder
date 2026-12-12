@@ -44,7 +44,8 @@ export class HttpArcGisClient implements ArcGisClient {
 
   constructor(options: HttpArcGisClientOptions = {}) {
     this.options = options;
-    this.fetchImpl = options.fetch ?? fetch;
+    // Wrapped: browsers throw "Illegal invocation" when fetch is called as a method of another object.
+    this.fetchImpl = options.fetch ?? ((input, init) => fetch(input, init));
   }
 
   getJson<T>(url: string, params: QueryParams = {}): Promise<T> {
