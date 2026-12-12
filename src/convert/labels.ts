@@ -1,0 +1,144 @@
+import type { StyleLayer } from '@ignaciofagian/gisbuilder-config';
+import type { LabelingInfo } from '../arcgis/types.ts';
+import { esriColorToCss, pointsToPixels } from './color.ts';
+import type { MigrationContext } from './context.ts';
+import { scaleRangeToZoom } from './geometry.ts';
+import type { GeometryKind } from './symbols.ts';
+
+type Expression = unknown;
+
+/**
+ * Translates simple Arcade label expressions: `$feature.NAME`,
+ * `$feature["NAME"]`, string literals, `TextFormatting.NewLine` and `+`
+ * concatenation. Returns null for anything more complex.
+ */
+export function arcadeToExpression(arcade: string): Expression | null {
+  const tokens: Expression[] = [];
+  const pattern =
+    /\s*(?:\$feature\.([A-Za-z_][\w]*)|\$feature\[\s*["']([^"']+)["']\s*\]|"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|(TextFormatting\.NewLine))\s*(\+|$)/y;
+  let index = 0;
+  const source = arcade
+    .trim()
+    .replace(/;$/, '')
+    .replace(/^return\s+/, '');
+  pattern.lastIndex = 0;
+
+  while (index < source.length) {
+    pattern.lastIndex = index;
+    const match = pattern.exec(source);
+    if (!match) return null;
+    const [whole, dotField, bracketField, doubleQuoted, singleQuoted, newLine] = match;
+    if (dotField ?? bracketField) tokens.push(['to-string', ['get', dotField ?? bracketField]]);
+    else if (doubleQuoted !== undefined) tokens.push(doubleQuoted.replace(/\\(.)/g, '$1'));
+    else if (singleQuoted !== undefined) tokens.push(singleQuoted.replace(/\\(.)/g, '$1'));
+    else if (newLine) tokens.push('\n');
+    index += whole.length;
+    if (whole.length === 0) return null;
+  }
+  if (tokens.length === 0) return null;
+  return tokens.length === 1 ? tokens[0] : ['concat', ...tokens];
+}
+
+/** Translates `[FIELD]` (legacy labelExpression) or `{FIELD}` (value template) strings. */
+export function templateToExpression(template: string, open: '[' | '{'): Expression | null {
+  const close = open === '[' ? ']' : '}';
+  const escapedOpen = `\\${open}`;
+  const escapedClose = `\\${close}`;
+  const pattern = new RegExp(`${escapedOpen}([^${escapedOpen}${escapedClose}]+)${escapedClose}`, 'g');
+  const parts: Expression[] = [];
+  let lastIndex = 0;
+  for (const match of template.matchAll(pattern)) {
+    if (match.index > lastIndex) parts.push(template.slice(lastIndex, match.index));
+    parts.push(['to-string', ['get', match[1]!.trim()]]);
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < template.length) parts.push(template.slice(lastIndex));
+  // Legacy expressions quote literal text, e.g. `[NAME] & " (" & [POP] & ")"` is not supported.
+  if (parts.length === 0 || parts.every((part) => typeof part === 'string')) return null;
+  return parts.length === 1 ? parts[0] : ['concat', ...parts];
+}
+
+function labelText(info: LabelingInfo): Expression | null {
+  if (info.labelExpressionInfo?.expression) return arcadeToExpression(info.labelExpressionInfo.expression);
+  if (info.labelExpressionInfo?.value) return templateToExpression(info.labelExpressionInfo.value, '{');
+  if (info.labelExpression) return templateToExpression(info.labelExpression, '[');
+  return null;
+}
+
+const POINT_PLACEMENTS: Record<string, { anchor: string; offset: [number, number] }> = {
+  esriServerPointLabelPlacementAboveCenter: { anchor: 'bottom', offset: [0, -0.6] },
+  esriServerPointLabelPlacementBelowCenter: { anchor: 'top', offset: [0, 0.6] },
+  esriServerPointLabelPlacementCenterCenter: { anchor: 'center', offset: [0, 0] },
+  esriServerPointLabelPlacementAboveLeft: { anchor: 'bottom-right', offset: [-0.4, -0.4] },
+  esriServerPointLabelPlacementAboveRight: { anchor: 'bottom-left', offset: [0.4, -0.4] },
+  esriServerPointLabelPlacementBelowLeft: { anchor: 'top-right', offset: [-0.4, 0.4] },
+  esriServerPointLabelPlacementBelowRight: { anchor: 'top-left', offset: [0.4, 0.4] },
+  esriServerPointLabelPlacementCenterLeft: { anchor: 'right', offset: [-0.6, 0] },
+  esriServerPointLabelPlacementCenterRight: { anchor: 'left', offset: [0.6, 0] },
+};
+
+function fontStack(weight: string | undefined, style: string | undefined): string[] {
+  if (weight === 'bold' || weight === 'bolder') return ['Noto Sans Bold'];
+  if (style === 'italic' || style === 'oblique') return ['Noto Sans Italic'];
+  return ['Noto Sans Regular'];
+}
+
+/** Builds symbol layers for a layer's labeling info. */
+export function convertLabels(
+  labelingInfo: LabelingInfo[] | null | undefined,
+  geometry: GeometryKind,
+  context: MigrationContext,
+  subject: string,
+): StyleLayer[] {
+  const layers: StyleLayer[] = [];
+  (labelingInfo ?? []).forEach((info, index) => {
+    const text = labelText(info);
+    if (text === null) {
+      context.report.warn(
+        'label',
+        subject,
+        'A label class uses an expression that could not be translated; it was skipped.',
+      );
+      return;
+    }
+    if (info.where) {
+      context.report.warn(
+        'label',
+        subject,
+        `The label class filter "${info.where}" is not supported; labels apply to all features.`,
+      );
+    }
+
+    const symbol = info.symbol;
+    const placement = info.labelPlacement ? POINT_PLACEMENTS[info.labelPlacement] : undefined;
+    const isLinePlacement = geometry === 'line' && (info.labelPlacement ?? '').includes('Line');
+    const { minZoom, maxZoom } = scaleRangeToZoom(info.minScale, info.maxScale);
+
+    layers.push({
+      id: `label-${index}`,
+      type: 'symbol',
+      ...(minZoom !== undefined ? { minzoom: minZoom } : {}),
+      ...(maxZoom !== undefined ? { maxzoom: maxZoom } : {}),
+      layout: {
+        'text-field': text,
+        'text-font': fontStack(symbol?.font?.weight, symbol?.font?.style),
+        'text-size': pointsToPixels(symbol?.font?.size, 13),
+        ...(isLinePlacement ? { 'symbol-placement': 'line' } : {}),
+        ...(geometry === 'point' && placement
+          ? { 'text-anchor': placement.anchor, 'text-offset': placement.offset }
+          : {}),
+        'text-max-width': 10,
+      },
+      paint: {
+        'text-color': esriColorToCss(symbol?.color) ?? '#1f2937',
+        ...(symbol?.haloColor && symbol.haloSize
+          ? {
+              'text-halo-color': esriColorToCss(symbol.haloColor) ?? '#ffffff',
+              'text-halo-width': pointsToPixels(symbol.haloSize),
+            }
+          : {}),
+      },
+    });
+  });
+  return layers;
+}

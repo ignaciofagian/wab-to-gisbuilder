@@ -1,0 +1,106 @@
+import type { AppConfigInput, LayoutThemeId } from '@ignaciofagian/gisbuilder-config';
+import type { Extent, PortalItem, WabConfig, WebMap } from '../arcgis/types.ts';
+import type { AppLocation } from '../input/app-location.ts';
+import { readableForeground } from './color.ts';
+import type { MigrationContext } from './context.ts';
+
+/**
+ * WAB theme → layout theme. Themes without a direct counterpart map onto the
+ * closest distribution of UI elements.
+ */
+const THEME_MAP: Record<string, { theme: LayoutThemeId; approximate?: true }> = {
+  FoldableTheme: { theme: 'foldable' },
+  LaunchpadTheme: { theme: 'launchpad' },
+  JewelryBoxTheme: { theme: 'jewelry-box' },
+  TabTheme: { theme: 'tab' },
+  DartTheme: { theme: 'dart' },
+  BoxTheme: { theme: 'jewelry-box', approximate: true },
+  BillboardTheme: { theme: 'launchpad', approximate: true },
+  PlateauTheme: { theme: 'foldable', approximate: true },
+  DashboardTheme: { theme: 'foldable', approximate: true },
+  PocketTheme: { theme: 'foldable', approximate: true },
+};
+
+/** Main colors of the built-in WAB theme styles (style name → header color). */
+const STYLE_COLORS: Record<string, string> = {
+  default: '#485566',
+  black: '#1f1f1f',
+  blue: '#1a5ea0',
+  cyan: '#0f8a9d',
+  green: '#3b7d23',
+  purple: '#5c3b8f',
+  red: '#a3302a',
+  wheat: '#8a6f3d',
+  pink: '#b4406f',
+  orange: '#c75f11',
+  yellow: '#b08d00',
+  light: '#f4f4f4',
+};
+
+export function convertLayoutTheme(config: WabConfig | undefined, context: MigrationContext): LayoutThemeId {
+  const name = config?.theme?.name;
+  if (!name) return 'foldable';
+  const mapped = THEME_MAP[name];
+  if (!mapped) {
+    context.report.warn(
+      'app',
+      'Theme',
+      `The "${name}" theme has no counterpart; the foldable layout is used.`,
+    );
+    return 'foldable';
+  }
+  if (mapped.approximate)
+    context.report.info(
+      'app',
+      'Theme',
+      `The "${name}" theme is shown with the closest layout ("${mapped.theme}").`,
+    );
+  return mapped.theme;
+}
+
+export function convertThemeColors(config: WabConfig | undefined): AppConfigInput['theme'] {
+  const style = config?.theme?.styles?.[0];
+  const color = config?.theme?.customStyles?.mainBackgroundColor ?? (style ? STYLE_COLORS[style] : undefined);
+  if (!color || !/^#[0-9a-f]{3,8}$/i.test(color)) return { mode: 'light', colors: {} };
+  const foreground = readableForeground(color);
+  return {
+    mode: 'light',
+    colors: { primary: color, primaryForeground: foreground, header: color, headerForeground: foreground },
+  };
+}
+
+export function convertAppInfo(
+  config: WabConfig | undefined,
+  webMapItem: PortalItem | undefined,
+  location: AppLocation | undefined,
+  context: MigrationContext,
+): AppConfigInput['app'] {
+  const title = config?.title?.trim() || webMapItem?.title?.trim() || 'Map';
+  const logo = config?.logo ? location?.resolveUrl(config.logo) : undefined;
+  if (config?.logo && !logo)
+    context.report.warn('app', 'Logo', `The logo "${config.logo}" could not be resolved.`);
+  const subtitle = config?.subtitle?.trim() || webMapItem?.snippet?.trim();
+  return { title, ...(subtitle ? { subtitle } : {}), ...(logo ? { logo } : {}) };
+}
+
+/** Initial view from the app's extent, the web map's initial viewpoint, or the whole world. */
+export async function convertInitialView(
+  config: WabConfig | undefined,
+  webMap: WebMap,
+  context: MigrationContext,
+): Promise<AppConfigInput['map']['initialView']> {
+  const candidates: Array<Extent | undefined> = [
+    config?.map?.mapOptions?.extent,
+    webMap.initialState?.viewpoint?.targetGeometry,
+  ];
+  for (const extent of candidates) {
+    const bounds = await context.projector.extentToBounds(extent, webMap.spatialReference);
+    if (bounds) return { bounds };
+  }
+  context.report.warn(
+    'map',
+    'Initial extent',
+    'No usable initial extent was found; the map starts with the whole world.',
+  );
+  return { center: [0, 20], zoom: 1.5 };
+}
