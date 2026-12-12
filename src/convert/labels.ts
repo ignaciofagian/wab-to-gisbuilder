@@ -1,5 +1,5 @@
 import type { StyleLayer } from '@ignaciofagian/gisbuilder-config';
-import type { LabelingInfo } from '../arcgis/types.ts';
+import type { FieldFormat, LabelingInfo } from '../arcgis/types.ts';
 import { esriColorToCss, pointsToPixels } from './color.ts';
 import type { MigrationContext } from './context.ts';
 import { scaleRangeToZoom } from './geometry.ts';
@@ -7,12 +7,47 @@ import type { GeometryKind } from './symbols.ts';
 
 type Expression = unknown;
 
+/** Number formats of the label's fields, keyed by lower-case field name. */
+export type FieldFormats = ReadonlyMap<string, FieldFormat>;
+
+const NO_FORMATS: FieldFormats = new Map();
+
+/**
+ * A field's value as label text. Numbers with a format are rounded to its
+ * decimal places and, with `digitSeparator`, grouped by thousands in the
+ * reader's locale (`number-format`); other values are shown as they are.
+ */
+export function fieldText(field: string, formats: FieldFormats = NO_FORMATS): Expression {
+  const value = ['get', field];
+  const format = formats.get(field.toLowerCase());
+  if (!format || (format.places === undefined && format.digitSeparator !== true)) return ['to-string', value];
+  const places = Math.min(20, Math.max(0, Math.floor(format.places ?? 0)));
+  const scale = 10 ** places;
+  const number =
+    format.digitSeparator === true
+      ? [
+          'number-format',
+          value,
+          format.places === undefined ? {} : { 'min-fraction-digits': places, 'max-fraction-digits': places },
+        ]
+      : ['to-string', ['/', ['round', ['*', value, scale]], scale]];
+  return ['case', ['==', ['typeof', value], 'number'], number, ['to-string', value]];
+}
+
+function fieldFormats(info: LabelingInfo): FieldFormats {
+  return new Map(
+    (info.fieldInfos ?? []).flatMap((fieldInfo) =>
+      fieldInfo.fieldName && fieldInfo.format ? [[fieldInfo.fieldName.toLowerCase(), fieldInfo.format]] : [],
+    ),
+  );
+}
+
 /**
  * Translates simple Arcade label expressions: `$feature.NAME`,
  * `$feature["NAME"]`, string literals, `TextFormatting.NewLine` and `+`
  * concatenation. Returns null for anything more complex.
  */
-export function arcadeToExpression(arcade: string): Expression | null {
+export function arcadeToExpression(arcade: string, formats: FieldFormats = NO_FORMATS): Expression | null {
   const tokens: Expression[] = [];
   const pattern =
     /\s*(?:\$feature\.([A-Za-z_][\w]*)|\$feature\[\s*["']([^"']+)["']\s*\]|"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|(TextFormatting\.NewLine))\s*(\+|$)/y;
@@ -28,7 +63,7 @@ export function arcadeToExpression(arcade: string): Expression | null {
     const match = pattern.exec(source);
     if (!match) return null;
     const [whole, dotField, bracketField, doubleQuoted, singleQuoted, newLine] = match;
-    if (dotField ?? bracketField) tokens.push(['to-string', ['get', dotField ?? bracketField]]);
+    if (dotField ?? bracketField) tokens.push(fieldText((dotField ?? bracketField)!, formats));
     else if (doubleQuoted !== undefined) tokens.push(doubleQuoted.replace(/\\(.)/g, '$1'));
     else if (singleQuoted !== undefined) tokens.push(singleQuoted.replace(/\\(.)/g, '$1'));
     else if (newLine) tokens.push('\n');
@@ -40,7 +75,11 @@ export function arcadeToExpression(arcade: string): Expression | null {
 }
 
 /** Translates `[FIELD]` (legacy labelExpression) or `{FIELD}` (value template) strings. */
-export function templateToExpression(template: string, open: '[' | '{'): Expression | null {
+export function templateToExpression(
+  template: string,
+  open: '[' | '{',
+  formats: FieldFormats = NO_FORMATS,
+): Expression | null {
   const close = open === '[' ? ']' : '}';
   const escapedOpen = `\\${open}`;
   const escapedClose = `\\${close}`;
@@ -49,11 +88,11 @@ export function templateToExpression(template: string, open: '[' | '{'): Express
   let lastIndex = 0;
   for (const match of template.matchAll(pattern)) {
     if (match.index > lastIndex) parts.push(template.slice(lastIndex, match.index));
-    parts.push(['to-string', ['get', match[1]!.trim()]]);
+    parts.push(fieldText(match[1]!.trim(), formats));
     lastIndex = match.index + match[0].length;
   }
   if (lastIndex < template.length) parts.push(template.slice(lastIndex));
-  if (open === '[' && /[&"]/.test(template)) return legacyConcatenation(template);
+  if (open === '[' && /[&"]/.test(template)) return legacyConcatenation(template, formats);
   if (parts.length === 0 || parts.every((part) => typeof part === 'string')) return null;
   return parts.length === 1 ? parts[0] : ['concat', ...parts];
 }
@@ -62,7 +101,7 @@ export function templateToExpression(template: string, open: '[' | '{'): Express
  * A legacy VBScript/JScript label expression joining fields and quoted text with
  * `&` or `+`, e.g. `[NAME] & " (" & [POP] & ")"`. Null for anything else.
  */
-function legacyConcatenation(expression: string): Expression | null {
+function legacyConcatenation(expression: string, formats: FieldFormats): Expression | null {
   const token = /\s*(?:\[([^[\]]+)\]|"((?:[^"]|"")*)")\s*/y;
   const operator = /[&+]/y;
   const parts: Expression[] = [];
@@ -72,7 +111,7 @@ function legacyConcatenation(expression: string): Expression | null {
     const match = token.exec(expression);
     if (!match) return null;
     parts.push(
-      match[1] !== undefined ? ['to-string', ['get', match[1].trim()]] : match[2]!.replaceAll('""', '"'),
+      match[1] !== undefined ? fieldText(match[1].trim(), formats) : match[2]!.replaceAll('""', '"'),
     );
     index = token.lastIndex;
     if (index === expression.length) break;
@@ -85,9 +124,12 @@ function legacyConcatenation(expression: string): Expression | null {
 }
 
 function labelText(info: LabelingInfo): Expression | null {
-  if (info.labelExpressionInfo?.expression) return arcadeToExpression(info.labelExpressionInfo.expression);
-  if (info.labelExpressionInfo?.value) return templateToExpression(info.labelExpressionInfo.value, '{');
-  if (info.labelExpression) return templateToExpression(info.labelExpression, '[');
+  const formats = fieldFormats(info);
+  if (info.labelExpressionInfo?.expression)
+    return arcadeToExpression(info.labelExpressionInfo.expression, formats);
+  if (info.labelExpressionInfo?.value)
+    return templateToExpression(info.labelExpressionInfo.value, '{', formats);
+  if (info.labelExpression) return templateToExpression(info.labelExpression, '[', formats);
   return null;
 }
 

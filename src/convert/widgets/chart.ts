@@ -1,23 +1,17 @@
-import type {
-  ChartInput,
-  ChartMode,
-  ChartStatistic,
-  ChartType,
-  WidgetInstanceInput,
-} from '@ignaciofagian/gisbuilder-config';
-import { asNumber, asRecord, asString, instance, panelPlacement, resolveLayerRef } from './helpers.ts';
+import type { ChartInput, ChartMode, ChartStatistic, ChartType } from '@ignaciofagian/gisbuilder-config';
+import { asRecord, asString, instance, panelPlacement, resolveLayerRef } from './helpers.ts';
 import { convertJimuFilter } from './jimu-filter.ts';
 import type { WidgetConverter, WidgetConverterContext } from './types.ts';
 
 /*
- * Converters for the WAB Chart and Infographic widgets. Both describe charts
- * the same way (mode, label, category and value fields, sort order), which
- * map to the viewer's chart widget.
+ * Converter for the WAB Chart widget, and the chart translation it shares with
+ * the Infographic widget: both describe charts the same way (mode, label,
+ * category and value fields, sort order), which map to the viewer's charts.
  */
 
 const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const CHART_TYPES = new Set<ChartType>(['column', 'bar', 'line', 'pie']);
-const OPERATIONS: Record<string, ChartStatistic> = {
+export const OPERATIONS: Record<string, ChartStatistic> = {
   sum: 'sum',
   average: 'avg',
   avg: 'avg',
@@ -36,17 +30,19 @@ function asStrings(value: unknown): string[] {
   return Array.isArray(value) ? value.flatMap((item) => asString(item) ?? []) : [];
 }
 
-interface WabChartFields {
+export interface WabChartFields {
   mode?: unknown;
   labelField?: unknown;
   categoryField?: unknown;
+  /** Infographic charts name the category field `clusterField`. */
+  clusterField?: unknown;
   valueFields?: unknown;
   operation?: unknown;
   sortOrder?: unknown;
 }
 
 /** The chart fields both widgets share: mode, fields, statistic and order. */
-function chartBody(
+export function chartBody(
   source: WabChartFields,
   subject: string,
   context: WidgetConverterContext,
@@ -71,14 +67,14 @@ function chartBody(
   const sort = asRecord(source.sortOrder);
   const sortBy =
     'isLabelAxis' in sort
-      ? sort.isLabelAxis === true
+      ? sort.isLabelAxis === true || sort.isLabelAxis === 'on'
         ? 'label'
         : 'value'
       : 'sortOrder' in source
         ? 'value'
         : 'none';
   const labelField = asString(source.labelField);
-  const categoryField = asString(source.categoryField);
+  const categoryField = asString(source.categoryField) ?? asString(source.clusterField);
   return {
     mode,
     ...(mode === 'feature' && labelField ? { labelField } : {}),
@@ -90,12 +86,12 @@ function chartBody(
   };
 }
 
-function chartColors(value: unknown): string[] | undefined {
+export function chartColors(value: unknown): string[] | undefined {
   const colors = asStrings(value).filter((color) => HEX_COLOR.test(color));
   return colors.length > 0 ? colors : undefined;
 }
 
-function chartType(value: unknown, subject: string, context: WidgetConverterContext): ChartType {
+export function chartType(value: unknown, subject: string, context: WidgetConverterContext): ChartType {
   const type = asString(value) ?? 'column';
   if (CHART_TYPES.has(type as ChartType)) return type as ChartType;
   context.migration.report.warn(
@@ -164,82 +160,4 @@ export const chartConverter: WidgetConverter = (widget, context) => {
     return [];
   }
   return [instance('chart', widget, context, panelPlacement(widget), { charts })];
-};
-
-/**
- * WAB Infographic: its chart dijits become charts of the data source layer.
- * Numbers, gauges, text and images have no counterpart and are reported.
- */
-export const infographicConverter: WidgetConverter = (widget, context): WidgetInstanceInput[] => {
-  const subject = widget.label ?? 'Infographic';
-  const dataSource = asRecord(context.config.dataSource);
-  const dijits = (Array.isArray(context.config.dijits) ? context.config.dijits : [])
-    .map(asRecord)
-    .filter((dijit) => dijit.visible !== false);
-  const others = [
-    ...new Set(dijits.map((dijit) => asString(dijit.type) ?? 'unknown').filter((type) => type !== 'chart')),
-  ];
-  if (others.length > 0) {
-    context.migration.report.warn(
-      'widget',
-      subject,
-      `Its ${others.join(', ')} elements have no counterpart; only its charts are migrated.`,
-    );
-  }
-  if (dataSource.dataSourceType === 'DATA_SOURCE_FROM_FRAMEWORK') {
-    context.migration.report.unsupported(
-      'widget',
-      subject,
-      'It charts the results of another widget, which is not available; it was dropped.',
-    );
-    return [];
-  }
-  const target = resolveLayerRef(asString(dataSource.layerId), undefined, context);
-  if (!target) {
-    context.migration.report.unsupported(
-      'widget',
-      subject,
-      'Its layer is not in the migrated map; it was dropped.',
-    );
-    return [];
-  }
-  if (dataSource.useSelection === true) {
-    context.migration.report.info(
-      'widget',
-      subject,
-      'It charted the selected features; it now charts every feature.',
-    );
-  }
-
-  const chartDijits = dijits.filter((dijit) => dijit.type === 'chart');
-  const charts = chartDijits.map((dijit, index): ChartInput => {
-    const config = asRecord(dijit.config);
-    const title = chartDijits.length > 1 ? `${subject} ${index + 1}` : subject;
-    const maxLabels = asNumber(config.maxLabels);
-    const colors = chartColors(config.colors);
-    return {
-      title,
-      layerId: target.layerId,
-      ...(target.sublayer !== undefined ? { sublayer: target.sublayer } : {}),
-      ...chartBody(config, subject, context),
-      type: chartType(config.type, subject, context),
-      maxEntries: maxLabels && maxLabels > 0 ? Math.min(500, Math.floor(maxLabels)) : 50,
-      ...(colors ? { colors } : {}),
-      ...(config.showDataLabel === true ? { showValues: true } : {}),
-    };
-  });
-  if (charts.length === 0) {
-    context.migration.report.unsupported(
-      'widget',
-      subject,
-      'It has no charts, the only element that is migrated.',
-    );
-    return [];
-  }
-  return [
-    instance('chart', widget, context, panelPlacement(widget), {
-      charts,
-      scope: dataSource.filterByExtent === true ? 'extent' : 'all',
-    }),
-  ];
 };
