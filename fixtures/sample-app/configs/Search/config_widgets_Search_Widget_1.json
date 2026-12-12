@@ -1,0 +1,22 @@
+{
+  "allPlaceholder": "Find a place or state",
+  "sources": [
+    {
+      "type": "locator",
+      "name": "World Geocoder",
+      "url": "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer",
+      "countryCode": "US",
+      "maxResults": 6,
+      "zoomScale": 50000
+    },
+    {
+      "type": "query",
+      "name": "States",
+      "layerId": "states-layer",
+      "url": "https://sampleserver6.arcgisonline.com/arcgis/rest/services/Census/MapServer/3",
+      "searchFields": ["STATE_NAME", "STATE_ABBR"],
+      "displayField": "STATE_NAME",
+      "maxResults": 6
+    }
+  ]
+}

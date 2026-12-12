@@ -1,0 +1,216 @@
+{
+  "title": "US Census Explorer",
+  "subtitle": "Migrated from Web AppBuilder",
+  "portalUrl": "https://www.arcgis.com",
+  "wabVersion": "2.30",
+  "theme": {
+    "name": "LaunchpadTheme",
+    "styles": ["default"],
+    "customStyles": { "mainBackgroundColor": "#2b5797" }
+  },
+  "map": {
+    "3D": false,
+    "itemId": "00000000000000000000000000000000",
+    "portalUrl": "https://www.arcgis.com",
+    "mapOptions": {
+      "extent": {
+        "xmin": -14000000,
+        "ymin": 2800000,
+        "xmax": -7400000,
+        "ymax": 6400000,
+        "spatialReference": { "wkid": 102100 }
+      }
+    }
+  },
+  "widgetOnScreen": {
+    "widgets": [
+      {
+        "uri": "themes/LaunchpadTheme/widgets/AnchorBarController/Widget",
+        "position": { "left": 0, "bottom": 0 }
+      },
+      {
+        "uri": "widgets/Search/Widget",
+        "position": { "left": 10, "top": 10 },
+        "config": "configs/Search/config_widgets_Search_Widget_1.json"
+      },
+      { "uri": "widgets/ZoomSlider/Widget", "position": { "right": 10, "top": 10 } },
+      { "uri": "widgets/HomeButton/Widget", "position": { "right": 10, "top": 80 } },
+      {
+        "uri": "widgets/MyLocation/Widget",
+        "position": { "right": 10, "top": 120 },
+        "config": { "locateButton": { "scale": 18000 } }
+      },
+      {
+        "uri": "widgets/Scalebar/Widget",
+        "position": { "left": 10, "bottom": 25 },
+        "config": { "scalebar": { "scalebarUnit": "english" } }
+      },
+      { "uri": "widgets/Coordinate/Widget", "position": { "left": 160, "bottom": 25 } },
+      {
+        "uri": "widgets/OverviewMap/Widget",
+        "position": { "right": 0, "bottom": 0 },
+        "config": { "overviewMap": { "visible": false, "width": 220, "height": 150 } }
+      },
+      {
+        "uri": "widgets/Splash/Widget",
+        "config": {
+          "splash": {
+            "splashContent": "<p>Explore <strong>Census 2000</strong> statistics.</p>",
+            "requireConfirm": true,
+            "confirm": { "text": "I understand the data is for demonstration only." },
+            "showOption": true
+          }
+        }
+      }
+    ]
+  },
+  "widgetPool": {
+    "widgets": [
+      { "uri": "widgets/LayerList/Widget", "label": "Layers", "openAtStart": true },
+      { "uri": "widgets/Legend/Widget", "label": "Legend" },
+      { "uri": "widgets/BasemapGallery/Widget", "label": "Basemaps" },
+      {
+        "uri": "widgets/Bookmark/Widget",
+        "label": "Places",
+        "config": {
+          "bookmarks2D": [
+            {
+              "name": "California",
+              "extent": {
+                "xmin": -13900000,
+                "ymin": 3830000,
+                "xmax": -12700000,
+                "ymax": 5160000,
+                "spatialReference": { "wkid": 102100 }
+              }
+            },
+            {
+              "name": "Northeast",
+              "extent": {
+                "xmin": -8900000,
+                "ymin": 4700000,
+                "xmax": -7400000,
+                "ymax": 5600000,
+                "spatialReference": { "wkid": 102100 }
+              }
+            }
+          ]
+        }
+      },
+      { "uri": "widgets/AttributeTable/Widget", "label": "Attribute table" },
+      { "uri": "widgets/Measurement/Widget", "label": "Measure" },
+      { "uri": "widgets/Print/Widget", "label": "Print" },
+      { "uri": "widgets/AddData/Widget", "label": "Add data" },
+      {
+        "uri": "widgets/Edit/Widget",
+        "label": "Edit",
+        "config": {
+          "editor": {
+            "toolbarVisible": true,
+            "layerInfos": [
+              {
+                "featureLayer": { "id": "notes" },
+                "fieldInfos": [
+                  { "fieldName": "NOTE", "isEditable": true },
+                  { "fieldName": "KIND", "isEditable": true }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "uri": "widgets/Query/Widget",
+        "label": "Query",
+        "config": {
+          "queries": [
+            {
+              "name": "States by name",
+              "url": "https://sampleserver6.arcgisonline.com/arcgis/rest/services/Census/MapServer/3",
+              "webMapLayerId": "states-layer",
+              "filter": {
+                "logicalOperator": "AND",
+                "parts": [
+                  {
+                    "fieldObj": { "name": "STATE_NAME", "label": "State", "shortType": "string" },
+                    "operator": "stringOperatorContains",
+                    "valueObj": { "isValid": true, "type": "value", "value": "" },
+                    "interactiveObj": { "prompt": "State name", "hint": "Part of a state name" },
+                    "caseSensitive": false
+                  },
+                  {
+                    "fieldObj": { "name": "POP2007", "label": "Population", "shortType": "number" },
+                    "operator": "numberOperatorIsGreaterThan",
+                    "valueObj": { "isValid": true, "type": "value", "value": 1000000 }
+                  }
+                ],
+                "expr": "STATE_NAME LIKE '%{value}%' AND POP2007 > 1000000"
+              },
+              "spatialFilter": { "currentMapExtent": {}, "drawing": { "enable": true } },
+              "popupInfo": {
+                "title": "{STATE_NAME}",
+                "fieldInfos": [
+                  { "fieldName": "STATE_NAME", "visible": true },
+                  { "fieldName": "POP2007", "visible": true }
+                ]
+              },
+              "keepResultsOnMapAfterCloseWidget": false
+            },
+            {
+              "name": "Lost layer",
+              "url": "https://example.com/arcgis/rest/services/Gone/FeatureServer/0",
+              "filter": { "expr": "1=1" }
+            }
+          ]
+        }
+      },
+      {
+        "uri": "widgets/Filter/Widget",
+        "label": "Filters",
+        "config": {
+          "filters": [
+            {
+              "name": "Large cities",
+              "layerId": "cities-layer",
+              "url": "https://sampleserver6.arcgisonline.com/arcgis/rest/services/USA/MapServer/0",
+              "filter": { "expr": "pop2000 > 1000000", "parts": [] },
+              "autoApplyWhenWidgetOpen": true
+            },
+            {
+              "name": "Counties of a state",
+              "layerId": "census-counties_2",
+              "filter": {
+                "logicalOperator": "AND",
+                "parts": [
+                  {
+                    "fieldObj": { "name": "STATE_NAME", "shortType": "string" },
+                    "operator": "stringOperatorIs",
+                    "valueObj": { "type": "unique", "value": "" },
+                    "interactiveObj": { "prompt": "State" }
+                  }
+                ],
+                "expr": ""
+              }
+            }
+          ]
+        }
+      },
+      {
+        "uri": "widgets/Swipe/Widget",
+        "label": "Swipe",
+        "config": { "style": "horizontal", "layer": "states-layer" }
+      },
+      { "uri": "widgets/Select/Widget", "label": "Select", "config": { "selectionColor": "#00FFFF" } },
+      { "uri": "widgets/Draw/Widget", "label": "Draw", "config": { "distanceUnits": [{ "unit": "MILES" }] } },
+      {
+        "uri": "widgets/About/Widget",
+        "label": "About",
+        "config": {
+          "about": {
+            "aboutContent": "<p>Sample app used to test the migrator. Data: <a href=\"https://sampleserver6.arcgisonline.com\">Esri sample server</a>.</p>"
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,257 @@
+{
+  "version": "2.28",
+  "spatialReference": { "wkid": 102100, "latestWkid": 3857 },
+  "baseMap": {
+    "title": "Topographic",
+    "baseMapLayers": [
+      {
+        "id": "World_Topo_Map",
+        "layerType": "ArcGISTiledMapServiceLayer",
+        "url": "https://services.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer",
+        "visibility": true,
+        "opacity": 1
+      }
+    ]
+  },
+  "operationalLayers": [
+    {
+      "id": "census-counties",
+      "title": "Counties",
+      "layerType": "ArcGISMapServiceLayer",
+      "url": "https://sampleserver6.arcgisonline.com/arcgis/rest/services/Census/MapServer",
+      "visibility": false,
+      "opacity": 0.7,
+      "visibleLayers": [2],
+      "layers": [
+        {
+          "id": 2,
+          "popupInfo": {
+            "title": "{NAME} County",
+            "fieldInfos": [
+              { "fieldName": "NAME", "label": "County", "visible": true },
+              {
+                "fieldName": "POP2007",
+                "label": "Population (2007)",
+                "visible": true,
+                "format": { "places": 0, "digitSeparator": true }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "states-layer",
+      "title": "States by population",
+      "layerType": "ArcGISFeatureLayer",
+      "url": "https://sampleserver6.arcgisonline.com/arcgis/rest/services/Census/MapServer/3",
+      "visibility": true,
+      "opacity": 0.85,
+      "showLabels": true,
+      "layerDefinition": {
+        "drawingInfo": {
+          "renderer": {
+            "type": "classBreaks",
+            "field": "POP2007",
+            "minValue": 0,
+            "classBreakInfos": [
+              {
+                "classMaxValue": 2000000,
+                "label": "< 2M",
+                "symbol": {
+                  "type": "esriSFS",
+                  "style": "esriSFSSolid",
+                  "color": [255, 247, 236, 255],
+                  "outline": {
+                    "type": "esriSLS",
+                    "style": "esriSLSSolid",
+                    "color": [110, 110, 110, 255],
+                    "width": 0.5
+                  }
+                }
+              },
+              {
+                "classMaxValue": 6000000,
+                "label": "2M – 6M",
+                "symbol": {
+                  "type": "esriSFS",
+                  "style": "esriSFSSolid",
+                  "color": [253, 187, 132, 255],
+                  "outline": {
+                    "type": "esriSLS",
+                    "style": "esriSLSSolid",
+                    "color": [110, 110, 110, 255],
+                    "width": 0.5
+                  }
+                }
+              },
+              {
+                "classMaxValue": 12000000,
+                "label": "6M – 12M",
+                "symbol": {
+                  "type": "esriSFS",
+                  "style": "esriSFSSolid",
+                  "color": [239, 101, 72, 255],
+                  "outline": {
+                    "type": "esriSLS",
+                    "style": "esriSLSSolid",
+                    "color": [110, 110, 110, 255],
+                    "width": 0.5
+                  }
+                }
+              },
+              {
+                "classMaxValue": 40000000,
+                "label": "> 12M",
+                "symbol": {
+                  "type": "esriSFS",
+                  "style": "esriSFSSolid",
+                  "color": [153, 0, 0, 255],
+                  "outline": {
+                    "type": "esriSLS",
+                    "style": "esriSLSSolid",
+                    "color": [110, 110, 110, 255],
+                    "width": 0.5
+                  }
+                }
+              }
+            ]
+          },
+          "labelingInfo": [
+            {
+              "labelExpressionInfo": { "expression": "$feature.STATE_NAME" },
+              "labelPlacement": "esriServerPolygonPlacementAlwaysHorizontal",
+              "minScale": 25000000,
+              "symbol": {
+                "type": "esriTS",
+                "color": [51, 51, 51, 255],
+                "haloColor": [255, 255, 255, 255],
+                "haloSize": 1,
+                "font": { "size": 9, "weight": "bold" }
+              }
+            }
+          ]
+        }
+      },
+      "popupInfo": {
+        "title": "{STATE_NAME}",
+        "fieldInfos": [
+          { "fieldName": "STATE_NAME", "label": "State", "visible": true },
+          { "fieldName": "STATE_ABBR", "visible": false },
+          {
+            "fieldName": "POP2007",
+            "label": "Population (2007)",
+            "visible": true,
+            "format": { "places": 0, "digitSeparator": true }
+          },
+          { "fieldName": "MED_AGE", "label": "Median age", "visible": true, "format": { "places": 1 } }
+        ]
+      }
+    },
+    {
+      "id": "cities-layer",
+      "title": "Cities",
+      "layerType": "ArcGISFeatureLayer",
+      "url": "https://sampleserver6.arcgisonline.com/arcgis/rest/services/USA/MapServer/0",
+      "visibility": true,
+      "minScale": 20000000,
+      "popupInfo": {
+        "title": "{areaname}",
+        "fieldInfos": [
+          { "fieldName": "areaname", "label": "City", "visible": true },
+          { "fieldName": "st", "label": "State", "visible": true },
+          {
+            "fieldName": "pop2000",
+            "label": "Population (2000)",
+            "visible": true,
+            "format": { "places": 0, "digitSeparator": true }
+          }
+        ]
+      }
+    },
+    {
+      "id": "notes",
+      "title": "Field notes",
+      "visibility": true,
+      "featureCollection": {
+        "layers": [
+          {
+            "layerDefinition": {
+              "geometryType": "esriGeometryPoint",
+              "fields": [{ "name": "NOTE", "type": "esriFieldTypeString", "alias": "Note" }],
+              "drawingInfo": {
+                "renderer": {
+                  "type": "uniqueValue",
+                  "field1": "KIND",
+                  "uniqueValueInfos": [
+                    {
+                      "value": "office",
+                      "label": "Office",
+                      "symbol": {
+                        "type": "esriSMS",
+                        "style": "esriSMSSquare",
+                        "color": [0, 112, 255, 255],
+                        "size": 10,
+                        "outline": { "color": [255, 255, 255, 255], "width": 1 }
+                      }
+                    },
+                    {
+                      "value": "site",
+                      "label": "Site",
+                      "symbol": {
+                        "type": "esriSMS",
+                        "style": "esriSMSDiamond",
+                        "color": [56, 168, 0, 255],
+                        "size": 12,
+                        "outline": { "color": [255, 255, 255, 255], "width": 1 }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "featureSet": {
+              "geometryType": "esriGeometryPoint",
+              "spatialReference": { "wkid": 102100 },
+              "features": [
+                {
+                  "geometry": { "x": -13627361, "y": 4547675 },
+                  "attributes": { "KIND": "office", "NOTE": "Main office" }
+                },
+                {
+                  "geometry": { "x": -11711335, "y": 4828584 },
+                  "attributes": { "KIND": "site", "NOTE": "Survey site" }
+                }
+              ]
+            },
+            "popupInfo": {
+              "title": "{NOTE}",
+              "fieldInfos": [
+                { "fieldName": "NOTE", "visible": true },
+                { "fieldName": "KIND", "label": "Kind", "visible": true }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "scene",
+      "title": "3D buildings",
+      "layerType": "ArcGISSceneServiceLayer",
+      "url": "https://example.com/arcgis/rest/services/Hosted/Buildings/SceneServer"
+    }
+  ],
+  "bookmarks": [
+    {
+      "name": "Texas",
+      "extent": {
+        "xmin": -11870000,
+        "ymin": 2980000,
+        "xmax": -10390000,
+        "ymax": 4380000,
+        "spatialReference": { "wkid": 102100 }
+      }
+    }
+  ]
+}
