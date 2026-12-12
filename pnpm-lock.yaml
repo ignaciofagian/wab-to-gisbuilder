@@ -48,6 +48,9 @@ importers:
       typescript-eslint:
         specifier: ^8.75.0
         version: 8.75.0(eslint@10.17.0)(typescript@6.0.3)
+      vite:
+        specifier: ^8.4.2
+        version: 8.4.2(@types/node@24.19.5)
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5))
