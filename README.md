@@ -4,7 +4,7 @@ Migration toolkit that converts ArcGIS Web AppBuilder applications and ArcGIS we
 
 Web AppBuilder is being retired. `wab-to-gisbuilder` reads an existing app, and the web map it uses, and writes a GisBuilder `app.json` together with a migration report that lists everything that could not be carried over unchanged. The result runs on [MapLibre GL JS](https://maplibre.org/) with the GisBuilder viewer and can be edited further in the GisBuilder visual builder.
 
-It ships as a command-line tool, as a TypeScript library and as an HTTP import service that the GisBuilder builder calls.
+It ships as a command-line tool, as a TypeScript library, as a browser Web Worker that the GisBuilder builder runs, and as an HTTP import service for servers that block browser requests.
 
 ## Contents
 
@@ -12,6 +12,7 @@ It ships as a command-line tool, as a TypeScript library and as an HTTP import s
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Command-line usage](#command-line-usage)
+- [Browser worker](#browser-worker)
 - [Import service](#import-service)
 - [Migration coverage](#migration-coverage)
 - [Secured content](#secured-content)
@@ -109,9 +110,15 @@ Produce a deployable static site:
 wab2gisbuilder <input> -o ./site --viewer-dist ../gisbuilder/packages/viewer/dist
 ```
 
+## Browser worker
+
+`pnpm build` also writes `dist/worker/converter-worker.js`: the converter as one self-contained module Web Worker. The GisBuilder builder serves it and converts apps directly in the browser, so no server is involved and ArcGIS tokens never leave the user's machine. Only item ids and links are accepted; local files and folders need the command line.
+
+The worker answers `{ type: 'convert', id, input, portalUrl?, token? }` messages with the converted configuration and its migration issues (see `src/browser/protocol.ts`). Errors report whether the browser could not reach a server, which usually means the server does not allow cross-origin requests (CORS). ArcGIS Online and ArcGIS Enterprise allow them by default.
+
 ## Import service
 
-`wab2gisbuilder serve` starts the HTTP service that the GisBuilder builder uses to import apps and web maps.
+`wab2gisbuilder serve` starts the HTTP service the GisBuilder builder falls back to when the browser cannot read an app, for example a self-hosted Web AppBuilder Developer Edition app on a server without CORS headers. It also suits batch conversions and hosted deployments.
 
 ```sh
 wab2gisbuilder serve
@@ -235,14 +242,14 @@ Converters receive an injected `ArcGisClient`, so they can be unit tested with c
 
 ## Development
 
-| Command          | Description                    |
-| ---------------- | ------------------------------ |
-| `pnpm build`     | Compile to `dist/`             |
-| `pnpm test`      | Run the test suite with Vitest |
-| `pnpm typecheck` | Type-check                     |
-| `pnpm lint`      | Lint with ESLint               |
-| `pnpm format`    | Format with Prettier           |
-| `pnpm check`     | Typecheck, lint and test       |
+| Command          | Description                                     |
+| ---------------- | ----------------------------------------------- |
+| `pnpm build`     | Compile to `dist/` and build the browser worker |
+| `pnpm test`      | Run the test suite with Vitest                  |
+| `pnpm typecheck` | Type-check                                      |
+| `pnpm lint`      | Lint with ESLint                                |
+| `pnpm format`    | Format with Prettier                            |
+| `pnpm check`     | Typecheck, lint and test                        |
 
 ## License
 
