@@ -201,6 +201,7 @@ Converters receive an injected `ArcGisClient`, so they can be unit tested with c
 | `pnpm lint`      | Lint with ESLint                                |
 | `pnpm format`    | Format with Prettier                            |
 | `pnpm check`     | Typecheck, lint and test                        |
+| `pnpm verify`    | Every check a maintainer runs before merging    |
 
 ## Releases
 
@@ -212,7 +213,7 @@ To hear about new versions, choose **Watch → Custom → Releases** at the top 
 
 The most useful help is a Web AppBuilder app that does not convert well. Try it in the [online migration tool](https://gisbuilder-landing.gisbuilder-landing.workers.dev/migrate/), then [open an issue](https://github.com/ignaciofagian/gisbuilder/issues/new?template=wab_conversion.yml) with the app link, when it is public, and the migration report.
 
-Pull requests are welcome: keep each change focused, add a test next to the converter you change, and run `pnpm test` and `pnpm lint` before opening it. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/).
+Pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up the repository, name branches, write pull requests and run the checks.
 
 If the converter saved you work, a star on this repository and on [GisBuilder](https://github.com/ignaciofagian/gisbuilder) helps other people find it.
 

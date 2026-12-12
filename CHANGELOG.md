@@ -2,6 +2,18 @@
 
 All notable changes to wab-to-gisbuilder are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Infographic numbers and gauges become GisBuilder indicator widgets, with their caption, statistic, number format, color and scale.
+- Label numbers keep the decimal places and thousands separator of the web map.
+- The Dashboard theme migrates its dark style.
+
+### Fixed
+
+- Infographic charts of Web AppBuilder 2.5 and later convert, with their order and series colors.
+
 ## [0.1.0] - 2026-12-12
 
 First public release.
@@ -17,4 +29,5 @@ First public release.
 - `wab2gisbuilder` command-line interface and a public TypeScript API.
 - Browser Web Worker build, used by the GisBuilder builder and the [online migration tool](https://gisbuilder-landing.gisbuilder-landing.workers.dev/migrate/). Public resources are read with JSONP when CORS blocks the browser.
 
+[Unreleased]: https://github.com/ignaciofagian/wab-to-gisbuilder/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/ignaciofagian/wab-to-gisbuilder/releases/tag/v0.1.0
