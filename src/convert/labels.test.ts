@@ -50,6 +50,42 @@ describe('templateToExpression', () => {
 });
 
 describe('convertLabels', () => {
+  it('formats numbers as the web map says: decimals and thousands separator', () => {
+    const layers = convertLabels(
+      [
+        {
+          labelExpressionInfo: { expression: '$feature["TOTAL_CASES"] + " / " + $feature.RATE' },
+          fieldInfos: [
+            { fieldName: 'TOTAL_CASES', format: { places: 0, digitSeparator: true } },
+            { fieldName: 'rate', format: { places: 2, digitSeparator: false } },
+          ],
+        },
+      ],
+      'polygon',
+      createTestContext(),
+      'Countries',
+    );
+    const cases = ['get', 'TOTAL_CASES'];
+    const rate = ['get', 'RATE'];
+    expect(layers[0]?.layout?.['text-field']).toEqual([
+      'concat',
+      [
+        'case',
+        ['==', ['typeof', cases], 'number'],
+        ['number-format', cases, { 'min-fraction-digits': 0, 'max-fraction-digits': 0 }],
+        ['to-string', cases],
+      ],
+      ' / ',
+      [
+        'case',
+        ['==', ['typeof', rate], 'number'],
+        ['to-string', ['/', ['round', ['*', rate, 100]], 100]],
+        ['to-string', rate],
+      ],
+    ]);
+    expect(validateStyleLayers(layers)).toEqual([]);
+  });
+
   it('builds a valid symbol layer with font, size, halo and zoom range', () => {
     const context = createTestContext();
     const layers = convertLabels(

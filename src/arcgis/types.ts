@@ -220,9 +220,16 @@ export interface ClassBreaksRenderer extends RendererBase {
 
 export type Renderer = SimpleRenderer | UniqueValueRenderer | ClassBreaksRenderer | { type: string };
 
+/** Number format of a field in a label or popup. */
+export interface FieldFormat {
+  places?: number;
+  digitSeparator?: boolean;
+}
+
 export interface LabelingInfo {
   labelExpression?: string;
   labelExpressionInfo?: { expression?: string; value?: string };
+  fieldInfos?: { fieldName?: string; format?: FieldFormat }[];
   labelPlacement?: string;
   symbol?: TextSymbol;
   minScale?: number;
