@@ -36,6 +36,17 @@ describe('templateToExpression', () => {
       ['to-string', ['get', 'STATE']],
     ]);
   });
+
+  it('joins legacy fields and quoted text', () => {
+    expect(templateToExpression('[NAME] & " (" & [POP] & ")"', '[')).toEqual([
+      'concat',
+      ['to-string', ['get', 'NAME']],
+      ' (',
+      ['to-string', ['get', 'POP']],
+      ')',
+    ]);
+    expect(templateToExpression('[NAME] & UCase([TYPE])', '[')).toBeNull();
+  });
 });
 
 describe('convertLabels', () => {

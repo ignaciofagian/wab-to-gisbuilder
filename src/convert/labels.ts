@@ -53,9 +53,35 @@ export function templateToExpression(template: string, open: '[' | '{'): Express
     lastIndex = match.index + match[0].length;
   }
   if (lastIndex < template.length) parts.push(template.slice(lastIndex));
-  // Legacy expressions quote literal text, e.g. `[NAME] & " (" & [POP] & ")"` is not supported.
+  if (open === '[' && /[&"]/.test(template)) return legacyConcatenation(template);
   if (parts.length === 0 || parts.every((part) => typeof part === 'string')) return null;
   return parts.length === 1 ? parts[0] : ['concat', ...parts];
+}
+
+/**
+ * A legacy VBScript/JScript label expression joining fields and quoted text with
+ * `&` or `+`, e.g. `[NAME] & " (" & [POP] & ")"`. Null for anything else.
+ */
+function legacyConcatenation(expression: string): Expression | null {
+  const token = /\s*(?:\[([^\[\]]+)\]|"((?:[^"]|"")*)")\s*/y;
+  const operator = /[&+]/y;
+  const parts: Expression[] = [];
+  let index = 0;
+  for (;;) {
+    token.lastIndex = index;
+    const match = token.exec(expression);
+    if (!match) return null;
+    parts.push(
+      match[1] !== undefined ? ['to-string', ['get', match[1].trim()]] : match[2]!.replaceAll('""', '"'),
+    );
+    index = token.lastIndex;
+    if (index === expression.length) break;
+    operator.lastIndex = index;
+    if (!operator.exec(expression)) return null;
+    index = operator.lastIndex;
+  }
+  if (parts.every((part) => typeof part === 'string')) return null;
+  return parts.length === 1 ? parts[0]! : ['concat', ...parts];
 }
 
 function labelText(info: LabelingInfo): Expression | null {
