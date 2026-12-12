@@ -3,7 +3,7 @@ import type { Extent, OperationalLayer, WabWidget } from '../../arcgis/types.ts'
 import { convertBaseLayerSource } from '../basemaps.ts';
 import { scaleToZoom } from '../geometry.ts';
 import { analysisConverters } from './analysis-converters.ts';
-import { chartConverter, infographicConverter } from './chart.ts';
+import { chartConverter } from './chart.ts';
 import {
   asNumber,
   asRecord,
@@ -13,6 +13,7 @@ import {
   panelPlacement,
   type PlacementInput,
 } from './helpers.ts';
+import { infographicConverter } from './infographic.ts';
 import { infoSummaryConverter } from './info-summary.ts';
 import { nearMeConverter } from './near-me.ts';
 import { geocoderConverter, searchConverter } from './search.ts';
