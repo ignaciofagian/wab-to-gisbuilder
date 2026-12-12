@@ -63,7 +63,7 @@ export function templateToExpression(template: string, open: '[' | '{'): Express
  * `&` or `+`, e.g. `[NAME] & " (" & [POP] & ")"`. Null for anything else.
  */
 function legacyConcatenation(expression: string): Expression | null {
-  const token = /\s*(?:\[([^\[\]]+)\]|"((?:[^"]|"")*)")\s*/y;
+  const token = /\s*(?:\[([^[\]]+)\]|"((?:[^"]|"")*)")\s*/y;
   const operator = /[&+]/y;
   const parts: Expression[] = [];
   let index = 0;
