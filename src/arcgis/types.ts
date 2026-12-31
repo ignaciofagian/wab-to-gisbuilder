@@ -170,6 +170,8 @@ export type EsriSymbol =
 export interface VisualVariable {
   type: string;
   field?: string;
+  /** The value of `field` is divided by this field's. */
+  normalizationField?: string;
   valueExpression?: string;
   stops?: Array<{ value: number; color?: EsriColor; size?: number; label?: string }>;
   minDataValue?: number;
@@ -251,6 +253,7 @@ export interface LayerDefinition {
   maxScale?: number;
   geometryType?: string;
   fields?: FieldInfo[];
+  spatialReference?: SpatialReference;
 }
 
 // ---------------------------------------------------------------------------

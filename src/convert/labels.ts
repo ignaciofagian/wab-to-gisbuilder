@@ -42,6 +42,12 @@ function fieldFormats(info: LabelingInfo): FieldFormats {
   );
 }
 
+const ESCAPES: Record<string, string> = { n: '\n', r: '\r', t: '\t' };
+
+function unescapeArcade(text: string): string {
+  return text.replace(/\\(.)/g, (_, char: string) => ESCAPES[char] ?? char);
+}
+
 /**
  * Translates simple Arcade label expressions: `$feature.NAME`,
  * `$feature["NAME"]`, string literals, `TextFormatting.NewLine` and `+`
@@ -64,8 +70,8 @@ export function arcadeToExpression(arcade: string, formats: FieldFormats = NO_FO
     if (!match) return null;
     const [whole, dotField, bracketField, doubleQuoted, singleQuoted, newLine] = match;
     if (dotField ?? bracketField) tokens.push(fieldText((dotField ?? bracketField)!, formats));
-    else if (doubleQuoted !== undefined) tokens.push(doubleQuoted.replace(/\\(.)/g, '$1'));
-    else if (singleQuoted !== undefined) tokens.push(singleQuoted.replace(/\\(.)/g, '$1'));
+    else if (doubleQuoted !== undefined) tokens.push(unescapeArcade(doubleQuoted));
+    else if (singleQuoted !== undefined) tokens.push(unescapeArcade(singleQuoted));
     else if (newLine) tokens.push('\n');
     index += whole.length;
     if (whole.length === 0) return null;
@@ -80,6 +86,10 @@ export function templateToExpression(
   open: '[' | '{',
   formats: FieldFormats = NO_FORMATS,
 ): Expression | null {
+  if (open === '[' && /[&"+]|\bCONCAT\b/i.test(template)) {
+    const joined = legacyConcatenation(template, formats);
+    if (joined || /[&"]|\bCONCAT\b/i.test(template)) return joined;
+  }
   const close = open === '[' ? ']' : '}';
   const escapedOpen = `\\${open}`;
   const escapedClose = `\\${close}`;
@@ -92,27 +102,26 @@ export function templateToExpression(
     lastIndex = match.index + match[0].length;
   }
   if (lastIndex < template.length) parts.push(template.slice(lastIndex));
-  if (open === '[' && /[&"]/.test(template)) return legacyConcatenation(template, formats);
   if (parts.length === 0 || parts.every((part) => typeof part === 'string')) return null;
   return parts.length === 1 ? parts[0] : ['concat', ...parts];
 }
 
 /**
- * A legacy VBScript/JScript label expression joining fields and quoted text with
- * `&` or `+`, e.g. `[NAME] & " (" & [POP] & ")"`. Null for anything else.
+ * A legacy label expression joining fields, quoted text and line breaks with
+ * `CONCAT` (ArcGIS REST), `&` or `+` (VBScript, JScript), e.g.
+ * `[NAME] & " (" & [POP] & ")"`. Null for anything else.
  */
 function legacyConcatenation(expression: string, formats: FieldFormats): Expression | null {
-  const token = /\s*(?:\[([^[\]]+)\]|"((?:[^"]|"")*)")\s*/y;
-  const operator = /[&+]/y;
+  const token = /\s*(?:\[([^[\]]+)\]|"((?:[^"]|"")*)"|(NEWLINE|vbNewLine|vbCrLf|vbLf)\b)\s*/iy;
+  const operator = /[&+]|CONCAT\b/iy;
   const parts: Expression[] = [];
   let index = 0;
   for (;;) {
     token.lastIndex = index;
     const match = token.exec(expression);
     if (!match) return null;
-    parts.push(
-      match[1] !== undefined ? fieldText(match[1].trim(), formats) : match[2]!.replaceAll('""', '"'),
-    );
+    if (match[1] !== undefined) parts.push(fieldText(match[1].trim(), formats));
+    else parts.push(match[3] ? '\n' : match[2]!.replaceAll('""', '"'));
     index = token.lastIndex;
     if (index === expression.length) break;
     operator.lastIndex = index;

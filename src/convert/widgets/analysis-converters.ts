@@ -126,6 +126,21 @@ const filterConverter: WidgetConverter = (widget, context) => {
   return [instance('filter', widget, context, panelPlacement(widget), { filters: filters as never })];
 };
 
+/** The viewer offers every layer when none is listed, so losing the whole list is reported. */
+function reportLostLayers(
+  configured: readonly unknown[],
+  layerIds: readonly string[],
+  subject: string,
+  context: WidgetConverterContext,
+): void {
+  if (configured.length === 0 || layerIds.length > 0) return;
+  context.migration.report.warn(
+    'widget',
+    subject,
+    'None of its layers is in the migrated map; it offers every layer instead.',
+  );
+}
+
 function mapLayerIds(ids: readonly unknown[], context: WidgetConverterContext): string[] {
   return [
     ...new Set(
@@ -141,6 +156,7 @@ const selectConverter: WidgetConverter = (widget, context) => {
   const color = asString(context.config.selectionColor);
   const layers = Array.isArray(context.config.layers) ? context.config.layers : [];
   const layerIds = mapLayerIds(layers, context);
+  reportLostLayers(layers, layerIds, subjectOf(widget, 'Select'), context);
   const defaultLayerIds = mapLayerIds(
     layers.filter((layer) => asRecord(layer).selectable !== false),
     context,
@@ -220,6 +236,12 @@ const swipeConverter: WidgetConverter = (widget, context) => {
       : [];
   const layerIds = mapLayerIds(configured, context);
   const defaultLayerIds = mapLayerIds(defaults, context);
+  reportLostLayers(
+    [...configured, ...defaults],
+    [...layerIds, ...defaultLayerIds],
+    subjectOf(widget, 'Swipe'),
+    context,
+  );
   const result: WidgetInstanceInput[] = [
     instance('swipe', widget, context, panelPlacement(widget), {
       orientation: style === 'horizontal' ? 'horizontal' : 'vertical',

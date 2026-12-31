@@ -79,7 +79,8 @@ export const mapServiceLayerConverter: LayerConverter = async (layer, context) =
       source: {
         type: 'arcgis-map-image',
         url,
-        ...(sublayers && sublayers.length > 0 ? { sublayers } : {}),
+        // An empty list (`[-1]` in web maps) means that every sub-layer is turned off.
+        ...(sublayers ? { sublayers } : {}),
         ...(Object.keys(layerDefs).length > 0 ? { layerDefs } : {}),
         ...(Object.keys(sublayerPopups).length > 0 ? { sublayerPopups } : {}),
         ...(Object.keys(sublayerDrawingInfo).length > 0 ? { sublayerDrawingInfo } : {}),

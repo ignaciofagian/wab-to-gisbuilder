@@ -411,8 +411,8 @@ function outlinePart(outline: SimpleLineSymbol | null | undefined): {
 const HATCH_PATHS: Record<string, string> = {
   esriSFSHorizontal: 'M0 8H16',
   esriSFSVertical: 'M8 0V16',
-  esriSFSForwardDiagonal: 'M-4 4L4 -4M0 16L16 0M12 20L20 12',
-  esriSFSBackwardDiagonal: 'M-4 12L4 20M0 0L16 16M12 -4L20 4',
+  esriSFSForwardDiagonal: 'M-4 12L4 20M0 0L16 16M12 -4L20 4',
+  esriSFSBackwardDiagonal: 'M-4 4L4 -4M0 16L16 0M12 20L20 12',
   esriSFSCross: 'M0 8H16M8 0V16',
   esriSFSDiagonalCross: 'M0 0L16 16M16 0L0 16',
 };

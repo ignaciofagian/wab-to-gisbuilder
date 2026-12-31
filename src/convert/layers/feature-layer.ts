@@ -5,6 +5,7 @@ import type {
   FieldInfo,
   OperationalLayer,
   PopupInfo,
+  SpatialReference,
 } from '../../arcgis/types.ts';
 import { esriGeometryToGeoJson } from '../esri-geometry.ts';
 import { convertLabels } from '../labels.ts';
@@ -145,7 +146,8 @@ export const featureLayerConverter: LayerConverter = async (layer, context) => {
     context.migration.report.info('layer', subject, `${count} features: data is loaded per visible extent.`);
   }
 
-  const drawingInfo = layer.layerDefinition?.drawingInfo ?? info.drawingInfo;
+  // Web maps may override only a part, such as the labels: the service provides the rest.
+  const drawingInfo = { ...info.drawingInfo, ...layer.layerDefinition?.drawingInfo };
   return [
     {
       ...baseLayerProps(layer, context, info),
@@ -175,9 +177,19 @@ const featureCollectionConverter: LayerConverter = async (layer, context) => {
       featureSet?.geometryType ?? collectionLayer.layerDefinition?.geometryType,
     );
     const title = collectionLayers.length > 1 ? `${layerTitle(layer)} (${index + 1})` : layerTitle(layer);
-    if (!geometry || !featureSet?.features?.length) continue;
+    if (!featureSet?.features?.length) continue;
+    if (!geometry) {
+      context.migration.report.unsupported('layer', title, 'Unknown geometry type; the layer was skipped.');
+      continue;
+    }
 
-    const project = await context.migration.projector.toLngLat(featureSet.spatialReference);
+    // Many web maps store the spatial reference in each geometry only.
+    const spatialReference =
+      featureSet.spatialReference ??
+      (featureSet.features.find((feature) => feature.geometry?.spatialReference)?.geometry
+        ?.spatialReference as SpatialReference | undefined) ??
+      collectionLayer.layerDefinition?.spatialReference;
+    const project = await context.migration.projector.toLngLat(spatialReference);
     if (!project) {
       context.migration.report.unsupported(
         'layer',
@@ -211,6 +223,8 @@ const featureCollectionConverter: LayerConverter = async (layer, context) => {
       ),
     });
   }
+  if (!collectionLayers.some((collectionLayer) => collectionLayer.featureSet?.features?.length))
+    context.migration.report.info('layer', layerTitle(layer), 'The layer has no features; it was skipped.');
   return results;
 };
 

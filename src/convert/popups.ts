@@ -42,8 +42,13 @@ function convertFields(
 ): NonNullable<PopupInput['fields']> {
   const result: NonNullable<PopupInput['fields']> = [];
   let skippedExpressions = 0;
+  let skippedRelated = 0;
   for (const info of fieldInfos) {
-    if (info.visible === false) continue;
+    if (info.visible === false || !info.fieldName) continue;
+    if (info.fieldName.startsWith('relationships/')) {
+      skippedRelated += 1;
+      continue;
+    }
     if (info.fieldName.startsWith('expression/')) {
       skippedExpressions += 1;
       continue;
@@ -60,6 +65,13 @@ function convertFields(
       type,
       ...(Object.keys(format).length > 0 ? { format } : {}),
     });
+  }
+  if (skippedRelated > 0) {
+    context.report.warn(
+      'popup',
+      subject,
+      `${skippedRelated} field(s) of related tables are not supported and were omitted.`,
+    );
   }
   if (skippedExpressions > 0) {
     context.report.warn(
@@ -87,21 +99,35 @@ export function convertPopup(
       'Arcade expressions in popup text are not supported and are shown verbatim.',
     );
   }
-  if (popupInfo.mediaInfos && popupInfo.mediaInfos.length > 0) {
+  // Newer web maps list the content of the popup in elements.
+  const elements = popupInfo.popupElements ?? [];
+  const hasElement = (type: string): boolean => elements.some((element) => element.type === type);
+  if ((popupInfo.mediaInfos && popupInfo.mediaInfos.length > 0) || hasElement('media')) {
     context.report.unsupported('popup', subject, 'Popup charts and images (media) are not migrated yet.');
   }
-  if (popupInfo.showAttachments) {
+  if (popupInfo.showAttachments || hasElement('attachments')) {
     context.report.unsupported('popup', subject, 'Popup attachments are not migrated yet.');
   }
 
-  // Newer web maps describe popups with elements; text elements become the description.
-  const textElements = (popupInfo.popupElements ?? []).filter(
-    (element) => element.type === 'text' && element.text,
+  if (hasElement('expression') || hasElement('relationship')) {
+    context.report.unsupported(
+      'popup',
+      subject,
+      'Popup content made with Arcade or from related records is not migrated yet.',
+    );
+  }
+
+  // Text elements become the description; the fields of every fields element are listed together.
+  const textElements = elements.filter((element) => element.type === 'text' && element.text);
+  const elementFields = new Map(
+    elements
+      .filter((element) => element.type === 'fields')
+      .flatMap((element) => element.fieldInfos ?? popupInfo.fieldInfos ?? [])
+      .map((info) => [info.fieldName, info]),
   );
-  const fieldElement = popupInfo.popupElements?.find((element) => element.type === 'fields');
   const description =
     popupInfo.description || textElements.map((element) => element.text).join('') || undefined;
-  const fieldInfos = fieldElement?.fieldInfos ?? popupInfo.fieldInfos ?? [];
+  const fieldInfos = hasElement('fields') ? [...elementFields.values()] : (popupInfo.fieldInfos ?? []);
 
   return {
     ...(popupInfo.title ? { title: popupInfo.title } : {}),

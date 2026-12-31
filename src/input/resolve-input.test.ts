@@ -51,3 +51,12 @@ describe('describeInput', () => {
     expect(describeInput('./fixtures/app').kind).toBe('local');
   });
 });
+
+describe('describeInput with app folders', () => {
+  it('accepts a folder without a final slash', () => {
+    expect(describeInput('https://example.com/apps/myapp')).toEqual({
+      kind: 'config-url',
+      url: 'https://example.com/apps/myapp/config.json',
+    });
+  });
+});

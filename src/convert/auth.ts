@@ -87,15 +87,10 @@ function convertProxy(
 /** Removes `token` parameters from every URL in the generated config: tokens must never be written out. */
 export function stripTokens<T>(value: T): T {
   if (typeof value === 'string') {
-    return (
-      /[?&]token=/i.test(value)
-        ? value
-            .replace(/([?&])token=[^&#]*(&?)/gi, (_, separator: string, next: string) =>
-              next ? separator : '',
-            )
-            .replace(/[?&]$/, '')
-        : value
-    ) as T;
+    // The value ends at a quote, a tag or a space too: rich text (About, Splash) has links inside HTML.
+    return value
+      .replace(/&(?:amp;)?token=[^&#\s"'<>]*/gi, '')
+      .replace(/\?token=[^&#\s"'<>]*(&(?:amp;)?)?/gi, (_, next?: string) => (next ? '?' : '')) as T;
   }
   if (Array.isArray(value)) return value.map((item) => stripTokens(item)) as T;
   if (value && typeof value === 'object') {

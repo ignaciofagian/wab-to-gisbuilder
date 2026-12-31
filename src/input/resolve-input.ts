@@ -52,15 +52,20 @@ export function describeInput(input: string, portalUrl = DEFAULT_PORTAL_URL): In
     }
     if (/\.json$/i.test(url.pathname)) return { kind: 'config-url', url: url.href };
     // A Developer Edition app folder: its configuration is config.json.
-    const folder = url.pathname.replace(/\/(index\.html?)?$/i, '/');
+    const folder = url.pathname.replace(/\/[^/]*\.html?$/i, '/').replace(/\/?$/, '/');
     return { kind: 'config-url', url: new URL(`${folder}config.json`, url.origin).href };
   }
   return { kind: 'local', path: trimmed };
 }
 
+/** Portal URL without trailing slashes; protocol-relative ones (`//host/portal`) get https. */
+export function normalizePortalUrl(url: string): string {
+  return trimSlash(url.startsWith('//') ? `https:${url}` : url);
+}
+
 export function portalOf(config: WabConfig, fallback?: string): string | undefined {
   const portal = config.map?.portalUrl ?? config.portalUrl ?? fallback;
-  return portal ? trimSlash(portal.startsWith('//') ? `https:${portal}` : portal) : undefined;
+  return portal ? normalizePortalUrl(portal) : undefined;
 }
 
 export async function loadWebMap(

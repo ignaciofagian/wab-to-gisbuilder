@@ -129,7 +129,16 @@ function applyVisualVariable(result: RendererResult, variable: VisualVariable, c
     );
     return;
   }
-  const input = ['to-number', ['get', variable.field]];
+  const value = ['to-number', ['get', variable.field]];
+  const input = variable.normalizationField
+    ? ['/', value, ['to-number', ['get', variable.normalizationField]]]
+    : value;
+  const reportUnused = (): void =>
+    context.migration.report.warn(
+      'renderer',
+      context.subject,
+      `The "${variable.type}" visual variable is not supported for this symbol and was ignored.`,
+    );
   // Interpolation needs strictly ascending inputs: a repeated value keeps its last stop.
   const stops = [...(variable.stops ?? [])]
     .sort((a, b) => a.value - b.value)
@@ -138,12 +147,16 @@ function applyVisualVariable(result: RendererResult, variable: VisualVariable, c
   if (variable.type === 'colorInfo' && stops.length > 0) {
     const ramp = stops.flatMap((stop) => [stop.value, esriColorToCss(stop.color) ?? 'rgba(0, 0, 0, 0)']);
     const expression = stops.length === 1 ? ramp[1] : ['interpolate', ['linear'], input, ...ramp];
+    let used = false;
     for (const layer of result.style) {
       for (const property of COLOR_PROPERTIES) {
-        if (layer.paint?.[property] !== undefined && layer.id !== 'outline')
+        if (layer.paint?.[property] !== undefined && layer.id !== 'outline') {
           layer.paint[property] = expression;
+          used = true;
+        }
       }
     }
+    if (!used) reportUnused();
     return;
   }
 
@@ -155,8 +168,10 @@ function applyVisualVariable(result: RendererResult, variable: VisualVariable, c
     const min = variable.minDataValue ?? 0;
     const max =
       variable.maxDataValue !== undefined && variable.maxDataValue > min ? variable.maxDataValue : min + 1;
+    let used = false;
     for (const layer of result.style) {
       if (layer.type === 'circle' && layer.paint) {
+        used = true;
         layer.paint['circle-radius'] = [
           'interpolate',
           ['linear'],
@@ -167,6 +182,7 @@ function applyVisualVariable(result: RendererResult, variable: VisualVariable, c
           pointsToPixels(variable.maxSize) / 2,
         ];
       } else if (layer.type === 'line' && layer.id === 'line' && layer.paint) {
+        used = true;
         layer.paint['line-width'] = [
           'interpolate',
           ['linear'],
@@ -178,6 +194,7 @@ function applyVisualVariable(result: RendererResult, variable: VisualVariable, c
         ];
       }
     }
+    if (!used) reportUnused();
     return;
   }
 
@@ -379,12 +396,19 @@ function anyClassFilter(selector: Selector): Expression {
   ];
 }
 
+/** Arrays (icon offsets) must be marked as literals inside an expression. */
+function literal(value: unknown): unknown {
+  return Array.isArray(value) ? ['literal', value] : value;
+}
+
 function selectExpression(
   selector: Selector,
-  outputs: unknown[],
-  fallback: unknown,
+  values: unknown[],
+  fallbackValue: unknown,
   hasFallback: boolean,
 ): unknown {
+  const outputs = values.map(literal);
+  const fallback = literal(fallbackValue);
   if (selector.type === 'match') {
     return [
       'match',
@@ -394,9 +418,10 @@ function selectExpression(
     ];
   }
   // A step needs strictly ascending inputs. When two bounds are equal the class
-  // between them is empty, so the next class takes its place.
+  // between them is empty, so the next class takes its place. The first class
+  // includes its lower bound: it is not empty when both are equal (0 - 0).
   const stops: unknown[] = [];
-  let previous = selector.lowerBounds[0];
+  let previous: number | undefined;
   selector.lowerBounds.slice(1).forEach((bound, index) => {
     if (previous !== undefined && bound <= previous) {
       if (stops.length > 0) stops[stops.length - 1] = outputs[index + 1];
