@@ -74,7 +74,11 @@ export function resolveLayerRef(
     if (direct) return { layerId: direct };
     const match = /^(.*)_(\d+)$/.exec(layerId);
     const parent = match?.[1] ? context.layerIdMap.get(match[1]) : undefined;
-    if (parent && match?.[2]) return { layerId: parent, sublayer: Number(match[2]) };
+    const type = context.layers.find((layer) => layer.id === parent)?.source.type;
+    if (parent && match?.[2] && type === 'arcgis-map-image')
+      return { layerId: parent, sublayer: Number(match[2]) };
+    // Feature collections are numbered too: `<id>_0` is their first layer.
+    if (parent && match?.[2] === '0' && type === 'geojson') return { layerId: parent };
   }
   if (!url) return undefined;
   const target = url.replace(/\/+$/, '').toLowerCase();

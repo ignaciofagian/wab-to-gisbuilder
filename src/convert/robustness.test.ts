@@ -4,7 +4,9 @@ import { createTestContext } from '../test-utils.ts';
 import { convertInitialView } from './app.ts';
 import { convertOperationalLayers, layerConverters } from './layers/index.ts';
 import type { LayerConverterContext } from './layers/types.ts';
-import { stripLayerTokens } from './auth.ts';
+import { convertBasemaps } from './basemaps.ts';
+import { convertPopup } from './popups.ts';
+import { stripLayerTokens, stripTokens } from './auth.ts';
 import { upgradeInsecureUrls } from './urls.ts';
 
 describe('upgradeInsecureUrls', () => {
@@ -293,5 +295,144 @@ describe('convertOperationalLayers', () => {
     );
     expect(layers).toHaveLength(1);
     expect(layers[0]?.style?.some((style) => style.type === 'fill')).toBe(true);
+  });
+});
+
+describe('stripTokens', () => {
+  it('keeps the text around a link with a token', () => {
+    expect(stripTokens('<a href="https://h/doc?token=abc">Guide</a> and more')).toBe(
+      '<a href="https://h/doc">Guide</a> and more',
+    );
+  });
+
+  it('removes repeated tokens and tokens after an HTML ampersand', () => {
+    expect(stripTokens('https://h/x?token=a&token=b&f=json')).toBe('https://h/x?f=json');
+    expect(stripTokens('<a href="https://h/x?f=json&amp;token=abc">x</a>')).toBe(
+      '<a href="https://h/x?f=json">x</a>',
+    );
+  });
+});
+
+describe('spatial references', () => {
+  it('keeps extents that reach or lie beyond the antimeridian', async () => {
+    const { projector } = createTestContext();
+    const wgs84 = { wkid: 4326 };
+    expect(
+      await projector.extentToBounds({ xmin: 185, ymin: -20, xmax: 190, ymax: -10, spatialReference: wgs84 }),
+    ).toEqual([-175, -20, -170, -10]);
+    expect(
+      await projector.extentToBounds({ xmin: 170, ymin: -20, xmax: 184, ymax: -10, spatialReference: wgs84 }),
+    ).toEqual([170, -20, 184, -10]);
+    expect(
+      await projector.extentToBounds({ xmin: -300, ymin: -20, xmax: 300, ymax: 20, spatialReference: wgs84 }),
+    ).toEqual([-180, -20, 180, 20]);
+  });
+
+  it('reads projections defined only by their text', async () => {
+    const wkt =
+      'PROJCS["Local",GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",500000.0],PARAMETER["False_Northing",10000000.0],PARAMETER["Central_Meridian",-57.0],PARAMETER["Scale_Factor",0.9996],PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]';
+    const project = await createTestContext().projector.toLngLat({ wkt });
+    const [lng, lat] = project!(500000, 6000000);
+    expect(lng).toBeCloseTo(-57, 5);
+    expect(lat).toBeCloseTo(-36.14, 1);
+  });
+});
+
+describe('tiled basemaps', () => {
+  it('takes the last zoom and the tile size from the cache', async () => {
+    const url = 'https://h/arcgis/rest/services/Base/MapServer';
+    const spatialReference = { wkid: 102100 };
+    const { basemaps } = await convertBasemaps(
+      { spatialReference, baseMap: { baseMapLayers: [{ layerType: 'ArcGISTiledMapServiceLayer', url }] } },
+      [],
+      createTestContext({
+        [url]: { tileInfo: { spatialReference, rows: 512, lods: [{ level: 5 }, { level: 18 }] } },
+      }),
+    );
+    expect(basemaps[0]?.source).toMatchObject({ tileSize: 512, maxZoom: 18 });
+  });
+});
+
+describe('popup elements', () => {
+  it('joins every fields element and reports the content left out', () => {
+    const context = createTestContext();
+    const popup = convertPopup(
+      {
+        popupElements: [
+          { type: 'fields', fieldInfos: [{ fieldName: 'A' }, { fieldName: 'relationships/0/B' }] },
+          { type: 'media' },
+          { type: 'fields', fieldInfos: [{ fieldName: 'C' }] },
+        ],
+      },
+      [],
+      context,
+      'Popup',
+    );
+    expect(popup?.fields?.map((field) => field.field)).toEqual(['A', 'C']);
+    expect(context.report.issues.map((issue) => issue.level).sort()).toEqual(['unsupported', 'warning']);
+  });
+});
+
+describe('layers saved by web maps', () => {
+  const marker = {
+    type: 'simple',
+    symbol: { type: 'esriSMS', style: 'esriSMSCircle', color: [1, 2, 3, 255], size: 6 },
+  };
+
+  it('uses the spatial reference stored in the geometries', async () => {
+    const context = createTestContext();
+    const { layers } = await convertOperationalLayers(
+      [
+        {
+          id: 'notes',
+          title: 'Notes',
+          featureCollection: {
+            layers: [
+              {
+                layerDefinition: {
+                  geometryType: 'esriGeometryPoint',
+                  drawingInfo: { renderer: marker as never },
+                },
+                featureSet: {
+                  features: [{ geometry: { x: -56, y: -34, spatialReference: { wkid: 4326 } } }],
+                },
+              },
+            ],
+          },
+        },
+        { id: 'empty', title: 'Empty', featureCollection: { layers: [{ featureSet: { features: [] } }] } },
+      ],
+      context,
+    );
+    expect(layers[0]?.source).toMatchObject({
+      data: { features: [{ geometry: { coordinates: [-56, -34] } }] },
+    });
+    expect(context.report.issues.map((issue) => issue.subject)).toEqual(['Empty']);
+  });
+
+  it('completes a partial symbology with the one of the service', async () => {
+    const url = 'https://h/arcgis/rest/services/F/FeatureServer/0';
+    const { layers } = await convertOperationalLayers(
+      [
+        {
+          id: 'f',
+          title: 'F',
+          layerType: 'ArcGISFeatureLayer',
+          url,
+          layerDefinition: { drawingInfo: { showLabels: false } },
+        },
+      ],
+      createTestContext({ [url]: { geometryType: 'esriGeometryPoint', drawingInfo: { renderer: marker } } }),
+    );
+    expect(layers[0]?.style?.[0]?.paint?.['circle-color']).toBe('#010203');
+  });
+
+  it('keeps every sub-layer turned off when the web map does', async () => {
+    const url = 'https://h/arcgis/rest/services/M/MapServer';
+    const { layers } = await convertOperationalLayers(
+      [{ id: 'm', title: 'M', layerType: 'ArcGISMapServiceLayer', url, visibleLayers: [-1] }],
+      createTestContext({ [url]: {}, [`${url}/legend`]: {} }),
+    );
+    expect(layers[0]?.source).toMatchObject({ sublayers: [] });
   });
 });

@@ -46,3 +46,35 @@ describe('convertJimuFilter', () => {
     expect(result.warning).toMatch(/dropped/);
   });
 });
+
+describe('dates asked to the user', () => {
+  it.each(['America/Montevideo', 'Europe/Berlin'])('keeps the day that was saved (%s)', (zone) => {
+    const previous = process.env.TZ;
+    process.env.TZ = zone;
+    try {
+      const days = [
+        'Thu Jan 02 2020',
+        'Thu Jan 02 2020 00:00:00 GMT+0100',
+        '2020-01-02',
+        '2020-01-02 00:00:00',
+      ].map(
+        (value) =>
+          convertJimuFilter({
+            logicalOperator: 'AND',
+            parts: [
+              {
+                fieldObj: { name: 'DAY' },
+                operator: 'dateOperatorIsAfter',
+                valueObj: { type: 'value', value },
+                interactiveObj: { prompt: 'Day' },
+              },
+            ],
+          }).parameters[0]?.defaultValue,
+      );
+      expect(days).toEqual(Array(4).fill('2020-01-02'));
+    } finally {
+      if (previous === undefined) delete process.env.TZ;
+      else process.env.TZ = previous;
+    }
+  });
+});

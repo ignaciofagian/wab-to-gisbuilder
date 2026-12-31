@@ -153,3 +153,104 @@ describe('convertRenderer', () => {
     expect(context.migration.report.count('unsupported')).toBe(1);
   });
 });
+
+describe('classified renderers and visual variables', () => {
+  it('keeps a first class that holds a single value (0 - 0)', () => {
+    const { style } = convertRenderer(
+      {
+        type: 'classBreaks',
+        field: 'POP',
+        minValue: 0,
+        classBreakInfos: [
+          { classMaxValue: 0, symbol: fill([255, 255, 255, 255]) },
+          { classMaxValue: 10, symbol: fill([255, 255, 0, 255]) },
+          { classMaxValue: 20, symbol: fill([255, 0, 0, 255]) },
+        ],
+      } as never,
+      'polygon',
+      symbolContext(),
+    );
+    const color = style[0]?.paint?.['fill-color'] as unknown[];
+    expect([color[2], color[4], color[6]]).toEqual(['#ffffff', '#ffff00', '#ff0000']);
+    expect(color[3]).toBeGreaterThan(0);
+    expect(color[3]).toBeLessThan(0.001);
+    expect(validateStyleLayers(style)).toEqual([]);
+  });
+
+  it('writes a valid style when the icon offset changes by class', () => {
+    const picture = (yoffset: number) => ({
+      type: 'esriPMS',
+      url: 'https://example.com/pin.png',
+      width: 10,
+      height: 10,
+      yoffset,
+    });
+    const { style } = convertRenderer(
+      {
+        type: 'uniqueValue',
+        field1: 'KIND',
+        uniqueValueInfos: [
+          { value: 'A', symbol: picture(3) },
+          { value: 'B', symbol: picture(6) },
+        ],
+      } as never,
+      'point',
+      symbolContext(),
+    );
+    expect(style).toHaveLength(1);
+    expect(validateStyleLayers(style)).toEqual([]);
+  });
+
+  it('divides a visual variable by its normalization field', () => {
+    const { style } = convertRenderer(
+      {
+        type: 'simple',
+        symbol: fill([0, 0, 0, 255]),
+        visualVariables: [
+          {
+            type: 'colorInfo',
+            field: 'VOTES',
+            normalizationField: 'TOTAL',
+            stops: [
+              { value: 0, color: [255, 255, 255, 255] },
+              { value: 1, color: [0, 0, 128, 255] },
+            ],
+          },
+        ],
+      } as never,
+      'polygon',
+      symbolContext(),
+    );
+    expect((style[0]?.paint?.['fill-color'] as unknown[])[2]).toEqual([
+      '/',
+      ['to-number', ['get', 'VOTES']],
+      ['to-number', ['get', 'TOTAL']],
+    ]);
+    expect(validateStyleLayers(style)).toEqual([]);
+  });
+
+  it('reports a size variable the symbol cannot show', () => {
+    const context = symbolContext();
+    convertRenderer(
+      {
+        type: 'simple',
+        symbol: { type: 'esriPMS', url: 'https://example.com/pin.png', width: 10, height: 10 },
+        visualVariables: [{ type: 'sizeInfo', field: 'POP', minSize: 5, maxSize: 20 }],
+      } as never,
+      'point',
+      context,
+    );
+    expect(context.migration.report.count('warning')).toBe(1);
+  });
+
+  it('draws forward diagonals falling to the right and backward ones rising', () => {
+    const hatch = (style: string) => {
+      const context = symbolContext();
+      const symbol = { type: 'esriSFS', style, color: [0, 0, 0, 255] };
+      convertRenderer({ type: 'simple', symbol } as never, 'polygon', context);
+      return decodeURIComponent(context.migration.images.list()[0]!.url);
+    };
+    expect(hatch('esriSFSForwardDiagonal')).toContain('M0 0L16 16');
+    expect(hatch('esriSFSBackwardDiagonal')).toContain('M0 16L16 0');
+  });
+});

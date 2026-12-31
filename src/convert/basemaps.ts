@@ -1,7 +1,7 @@
 import type { BasemapInput, LayerInput } from '@ignaciofagian/gisbuilder-config';
 import type { MapServiceInfo, OperationalLayer, WebMap } from '../arcgis/types.ts';
 import type { MigrationContext } from './context.ts';
-import { isWebMercator } from './geometry.ts';
+import { isWebMercator, wkidOf } from './geometry.ts';
 
 const ESRI_SERVICES = 'https://services.arcgisonline.com/ArcGIS/rest/services';
 
@@ -114,9 +114,12 @@ export async function convertBaseLayerSource(
         return {
           type: 'raster',
           tiles: [tileTemplate(layer.url)],
-          tileSize: 256,
+          tileSize: info.tileInfo?.rows ?? 256,
           ...(info.copyrightText ? { attribution: info.copyrightText } : {}),
-          ...(info.tileInfo?.lods?.length ? { maxZoom: Math.max(0, info.tileInfo.lods.length - 1) } : {}),
+          // Caches may leave out the first levels, so the count of levels is not the last one.
+          ...(info.tileInfo?.lods?.length
+            ? { maxZoom: Math.min(24, Math.max(...info.tileInfo.lods.map((lod) => lod.level))) }
+            : {}),
         };
       } catch (error) {
         context.reportRequestError('basemap', subject, layer.url, error, 'A Web Mercator cache is assumed.');
@@ -167,10 +170,11 @@ export async function convertBasemaps(
   const referenceLayers: LayerInput[] = [];
 
   if (!isWebMercator(webMap.spatialReference)) {
+    const wkid = wkidOf(webMap.spatialReference);
     context.report.warn(
       'map',
       'Spatial reference',
-      `The web map uses WKID ${webMap.spatialReference?.latestWkid ?? webMap.spatialReference?.wkid}; MapLibre always displays Web Mercator.`,
+      `The web map uses ${wkid ? `WKID ${wkid}` : 'a custom projection'}; MapLibre always displays Web Mercator.`,
     );
   }
 

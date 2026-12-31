@@ -16,6 +16,16 @@ All notable changes to wab-to-gisbuilder are listed here. The format follows [Ke
 - Layer groups that are turned off in the web map start turned off.
 - Layers of secured or unreachable services are kept when the web map symbology tells their geometry, instead of being skipped.
 - Infographic charts of Web AppBuilder 2.5 and later convert, with their order and series colors.
+- The Edit widget no longer opens every layer, or every field, for editing when the original app restricted them. The Attribute Table no longer shows layers the original app hid.
+- Removing a token from a link no longer cuts the text after it, and repeated tokens are all removed.
+- Class breaks keep a first class with a single value (0 - 0), icons with different offsets by class are drawn, colors and sizes divided by another field use the ratio, and diagonal hatches point the right way.
+- Labels keep the line breaks written in Arcade, and understand `CONCAT`, `NEWLINE` and `vbNewLine`.
+- Feature collections in degrees are placed correctly, layers with a partial symbology in the web map take the rest from the service, and map services with every sub-layer turned off stay off.
+- Extents beyond the antimeridian and projections defined only by their text are read correctly.
+- Tile caches that skip the first levels, or use 512 px tiles, are shown at every zoom.
+- Widgets that refer to a missing layer are no longer connected to another one with a similar id.
+- Links to an app folder work without the final slash, and the basemap gallery is filled when it is inside a widget group.
+- Popup charts, attachments and related records of newer web maps are listed in the migration report.
 
 ## [0.1.0] - 2026-12-12
 

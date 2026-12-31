@@ -12,12 +12,14 @@ const MAX_LATITUDE = 85.0511;
 const LEVEL_ZERO_SCALE = 591_657_527.591555;
 
 export function wkidOf(spatialReference: SpatialReference | undefined): number | undefined {
-  return spatialReference?.latestWkid ?? spatialReference?.wkid;
+  return spatialReference?.latestWkid || spatialReference?.wkid || undefined;
 }
 
 export function isWebMercator(spatialReference: SpatialReference | undefined): boolean {
   const wkid = wkidOf(spatialReference);
-  return wkid === undefined || WEB_MERCATOR_WKIDS.has(wkid);
+  if (wkid !== undefined) return WEB_MERCATOR_WKIDS.has(wkid);
+  // Custom projections have no id, only their definition.
+  return !spatialReference?.wkt || /Mercator_Auxiliary_Sphere|Pseudo-Mercator/i.test(spatialReference.wkt);
 }
 
 /** Converts an ArcGIS map scale denominator into a MapLibre zoom level. */
@@ -43,10 +45,16 @@ export function webMercatorToLngLat(x: number, y: number): [number, number] {
   return [lng, lat];
 }
 
-function clampBounds([west, south, east, north]: Bounds): Bounds {
-  const clampLng = (value: number): number => Math.min(180, Math.max(-180, value));
+/**
+ * Limits latitudes to what the map can show. Longitudes past the antimeridian
+ * are kept, around a center between -180 and 180: maps saved after panning
+ * across it have extents that reach or lie beyond 180 degrees.
+ */
+function normalizeBounds([west, south, east, north]: Bounds): Bounds {
+  const world = east - west >= 360;
+  const shift = 360 * Math.floor(((west + east) / 2 + 180) / 360);
   const clampLat = (value: number): number => Math.min(MAX_LATITUDE, Math.max(-MAX_LATITUDE, value));
-  return [clampLng(west), clampLat(south), clampLng(east), clampLat(north)].map(
+  return [world ? -180 : west - shift, clampLat(south), world ? 180 : east - shift, clampLat(north)].map(
     (value) => Math.round(value * 1e6) / 1e6,
   ) as Bounds;
 }
@@ -64,11 +72,11 @@ export class Projector {
   async toLngLat(
     spatialReference: SpatialReference | undefined,
   ): Promise<((x: number, y: number) => [number, number]) | null> {
+    if (isWebMercator(spatialReference)) return webMercatorToLngLat;
     const wkid = wkidOf(spatialReference);
-    if (wkid === undefined || WEB_MERCATOR_WKIDS.has(wkid)) return webMercatorToLngLat;
-    if (WGS84_WKIDS.has(wkid)) return (x, y) => [x, y];
+    if (wkid !== undefined && WGS84_WKIDS.has(wkid)) return (x, y) => [x, y];
 
-    const definition = await this.definition(wkid);
+    const definition = wkid === undefined ? spatialReference?.wkt : await this.definition(wkid);
     if (!definition) return null;
     // proj4 throws on projections it does not implement: treat them as unknown.
     let converter: proj4.Converter;
@@ -108,7 +116,7 @@ export class Projector {
     const lngs = points.map(([lng]) => lng);
     const lats = points.map(([, lat]) => lat);
     const bounds: Bounds = [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
-    return bounds[0] < bounds[2] && bounds[1] < bounds[3] ? clampBounds(bounds) : null;
+    return bounds[0] < bounds[2] && bounds[1] < bounds[3] ? normalizeBounds(bounds) : null;
   }
 
   /** Looks up a projection definition on epsg.io (spatial reference ids are public data). */

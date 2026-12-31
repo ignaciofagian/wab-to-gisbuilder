@@ -123,3 +123,33 @@ describe('convertLabels', () => {
     expect(context.report.count('warning')).toBe(1);
   });
 });
+
+describe('line breaks and joins in labels', () => {
+  const text = (field: string) => ['to-string', ['get', field]];
+
+  it('keeps Arcade escape sequences', () => {
+    expect(arcadeToExpression('$feature.A + "\\n" + $feature.B')).toEqual([
+      'concat',
+      text('A'),
+      '\n',
+      text('B'),
+    ]);
+    expect(arcadeToExpression('$feature.A + " \\"x\\""')).toEqual(['concat', text('A'), ' "x"']);
+  });
+
+  it('translates the CONCAT and NEWLINE keywords of map services', () => {
+    expect(templateToExpression('"State: " CONCAT NEWLINE CONCAT [NAME]', '[')).toEqual([
+      'concat',
+      'State: ',
+      '\n',
+      text('NAME'),
+    ]);
+    expect(templateToExpression('[A] & vbNewLine & [B]', '[')).toEqual([
+      'concat',
+      text('A'),
+      '\n',
+      text('B'),
+    ]);
+    expect(templateToExpression('[A] + [B]', '[')).toEqual(['concat', text('A'), text('B')]);
+  });
+});

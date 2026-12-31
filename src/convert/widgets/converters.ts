@@ -155,6 +155,12 @@ const basemapGalleryConverter: WidgetConverter = async (widget, context) => {
       context.migration,
     );
     if (!source) continue;
+    if (layers.length > 1)
+      context.migration.report.warn(
+        'basemap',
+        title,
+        `Only the first of its ${layers.length} layers is kept in the basemap gallery.`,
+      );
     const thumbnail = asString(basemap.thumbnailUrl);
     const resolvedThumbnail = thumbnail ? context.resolveUrl(thumbnail) : undefined;
     context.addBasemap({
@@ -205,6 +211,8 @@ const editConverter: WidgetConverter = (widget, context) => {
   const layerInfos = Array.isArray(editor.layerInfos) ? editor.layerInfos.map(asRecord) : [];
   const layers = [];
   for (const info of layerInfos) {
+    // Listed in the settings, but not checked as editable.
+    if (info._editFlag === false) continue;
     const webMapLayerId = asString(asRecord(info.featureLayer).id);
     const layerId = webMapLayerId ? context.layerIdMap.get(webMapLayerId) : undefined;
     const layer = context.layers.find((candidate) => candidate.id === layerId);
@@ -226,7 +234,8 @@ const editConverter: WidgetConverter = (widget, context) => {
       allowCreate: !updateOnly,
       allowUpdate: true,
       allowDelete: !updateOnly && info.allowDelete !== false,
-      ...(fields.length > 0 ? { fields } : {}),
+      // An empty list keeps every field read-only; leaving it out would open them all.
+      ...(fieldInfos.length > 0 ? { fields } : {}),
     });
     if (info.disableGeometryUpdate === true) {
       context.migration.report.info(
@@ -235,6 +244,11 @@ const editConverter: WidgetConverter = (widget, context) => {
         `Geometry locking for "${layer.title}" is not supported; geometries stay editable.`,
       );
     }
+  }
+  if (layerInfos.length > 0 && layers.length === 0) {
+    // Without a list the viewer would allow editing every layer.
+    context.migration.report.unsupported('widget', subject, 'None of its editable layers was migrated.');
+    return [];
   }
   return [
     {
@@ -322,13 +336,28 @@ const printConverter: WidgetConverter = (widget, context) => {
 /** WAB Attribute Table: `layerInfos[].id` are web map layer ids; hidden ones are left out. */
 const attributeTableConverter: WidgetConverter = (widget, context) => {
   const layerInfos = Array.isArray(context.config.layerInfos) ? context.config.layerInfos.map(asRecord) : [];
+  const subject = widget.label ?? 'Attribute Table';
+  const skipped: string[] = [];
   const layerIds = layerInfos
     .filter((info) => info.show !== false)
     .flatMap((info) => {
       const id = asString(info.id);
       const mapped = id ? context.layerIdMap.get(id) : undefined;
+      if (!mapped) skipped.push(asString(info.name) ?? id ?? 'unknown');
       return mapped ? [mapped] : [];
     });
+  if (layerInfos.length > 0 && layerIds.length === 0) {
+    // Without a list the viewer would show the table of every layer, the hidden ones included.
+    context.migration.report.unsupported('widget', subject, 'None of the layers it shows was migrated.');
+    return [];
+  }
+  if (skipped.length > 0) {
+    context.migration.report.warn(
+      'widget',
+      subject,
+      `Without a table, as they were not migrated as layers of their own: ${skipped.join(', ')}.`,
+    );
+  }
   const filterByExtent = context.config.filterByMapExtent;
   return [
     widgetInstance(

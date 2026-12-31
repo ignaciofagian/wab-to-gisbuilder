@@ -64,8 +64,16 @@ function hasInteractive(parts: readonly JimuPart[]): boolean {
 
 function isoDate(value: unknown): string | undefined {
   if (value === undefined || value === null || value === '') return undefined;
-  const date = new Date(typeof value === 'number' ? value : String(value));
-  return Number.isNaN(date.getTime()) ? undefined : date.toISOString().slice(0, 10);
+  // `Date.toString()` output names the day first: its time and zone are left out.
+  const text = String(value).replace(/^([A-Z][a-z]{2} [A-Z][a-z]{2} \d{2} \d{4}) .*$/, '$1');
+  const date = new Date(typeof value === 'number' ? value : text);
+  if (Number.isNaN(date.getTime())) return undefined;
+  if (typeof value === 'number' || /(?:Z|GMT|UTC|[+-]\d{2}:?\d{2})\b/.test(text.slice(10)))
+    return date.toISOString().slice(0, 10);
+  // Without a time zone the day is the one written, wherever the conversion runs.
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
+  const pad = (part: number): string => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 /** SQL for a fixed (non-interactive) part. Only simple operators; anything else throws. */

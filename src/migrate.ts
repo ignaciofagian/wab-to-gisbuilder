@@ -63,9 +63,12 @@ export async function migrate(input: ResolvedInput, options: MigrateOptions): Pr
   const app = convertAppInfo(wabConfig, input.webMapItem, input.location, context);
   const hasGallery =
     !wabConfig ||
-    [...(wabConfig.widgetOnScreen?.widgets ?? []), ...(wabConfig.widgetPool?.widgets ?? [])].some(
-      (widget) => widgetName(widget) === 'BasemapGallery',
-    );
+    [wabConfig.widgetOnScreen, wabConfig.widgetPool]
+      .flatMap((section) => [
+        ...(section?.widgets ?? []),
+        ...(section?.groups ?? []).flatMap((group) => group.widgets ?? []),
+      ])
+      .some((widget) => widgetName(widget) === 'BasemapGallery');
   const basemapResult = await convertBasemaps(
     webMap,
     options.basemaps ?? (hasGallery ? DEFAULT_GALLERY_PRESETS : []),
