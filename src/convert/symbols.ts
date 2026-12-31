@@ -1,11 +1,15 @@
 import type { LegendSymbolInput } from '@ignaciofagian/gisbuilder-config';
 import type {
+  ClassBreaksRenderer,
   EsriSymbol,
   PictureFillSymbol,
   PictureMarkerSymbol,
+  Renderer,
   SimpleFillSymbol,
   SimpleLineSymbol,
   SimpleMarkerSymbol,
+  SimpleRenderer,
+  UniqueValueRenderer,
 } from '../arcgis/types.ts';
 import { esriColorToCss, pointsToPixels } from './color.ts';
 import type { MigrationContext } from './context.ts';
@@ -53,6 +57,33 @@ export function geometryKindOf(esriGeometryType: string | undefined): GeometryKi
     default:
       return null;
   }
+}
+
+/** Geometry a renderer draws, from its symbols. Null when they do not tell. */
+export function geometryKindOfRenderer(renderer: Renderer | undefined): GeometryKind | null {
+  if (!renderer) return null;
+  const { symbol, defaultSymbol, uniqueValueInfos, classBreakInfos } = renderer as Partial<SimpleRenderer> &
+    Pick<UniqueValueRenderer, 'defaultSymbol' | 'uniqueValueInfos'> &
+    Pick<ClassBreaksRenderer, 'classBreakInfos'>;
+  const symbols = [
+    symbol,
+    ...(uniqueValueInfos ?? []).map((info) => info.symbol),
+    ...(classBreakInfos ?? []).map((info) => info.symbol),
+    defaultSymbol,
+  ];
+  for (const candidate of symbols) {
+    switch (candidate?.type) {
+      case 'esriSMS':
+      case 'esriPMS':
+        return 'point';
+      case 'esriSLS':
+        return 'line';
+      case 'esriSFS':
+      case 'esriPFS':
+        return 'polygon';
+    }
+  }
+  return null;
 }
 
 /** Style used when a symbol cannot be converted. */

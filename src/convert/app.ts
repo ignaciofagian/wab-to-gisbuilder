@@ -99,15 +99,26 @@ export function convertAppInfo(
   return { title, ...(subtitle ? { subtitle } : {}), ...(logo ? { logo } : {}) };
 }
 
-/** Initial view from the app's extent, the web map's initial viewpoint, or the whole world. */
+/** Extent of a portal item, which web maps saved by older versions keep only there. */
+function itemExtent(item: PortalItem | undefined): Extent | undefined {
+  const [southWest, northEast] = item?.extent ?? [];
+  const [xmin, ymin] = southWest ?? [];
+  const [xmax, ymax] = northEast ?? [];
+  if (xmin === undefined || ymin === undefined || xmax === undefined || ymax === undefined) return undefined;
+  return { xmin, ymin, xmax, ymax, spatialReference: { wkid: 4326 } };
+}
+
+/** Initial view from the app's extent, the web map's viewpoint, the web map item, or the whole world. */
 export async function convertInitialView(
   config: WabConfig | undefined,
   webMap: WebMap,
+  webMapItem: PortalItem | undefined,
   context: MigrationContext,
 ): Promise<AppConfigInput['map']['initialView']> {
   const candidates: Array<Extent | undefined> = [
     config?.map?.mapOptions?.extent,
     webMap.initialState?.viewpoint?.targetGeometry,
+    itemExtent(webMapItem),
   ];
   for (const extent of candidates) {
     const bounds = await context.projector.extentToBounds(extent, webMap.spatialReference);

@@ -390,6 +390,8 @@ export interface PortalItem {
   description?: string;
   /** private | org | shared | public */
   access?: string;
+  /** `[[west, south], [east, north]]` in degrees; empty when unknown. */
+  extent?: number[][];
   thumbnail?: string;
 }
 

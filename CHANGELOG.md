@@ -12,6 +12,9 @@ All notable changes to wab-to-gisbuilder are listed here. The format follows [Ke
 
 ### Fixed
 
+- Apps whose web map stores no initial viewpoint open at the extent of the web map item instead of the whole world.
+- Layer groups that are turned off in the web map start turned off.
+- Layers of secured or unreachable services are kept when the web map symbology tells their geometry, instead of being skipped.
 - Infographic charts of Web AppBuilder 2.5 and later convert, with their order and series colors.
 
 ## [0.1.0] - 2026-12-12

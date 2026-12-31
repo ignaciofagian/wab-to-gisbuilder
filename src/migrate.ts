@@ -133,7 +133,7 @@ export async function migrate(input: ResolvedInput, options: MigrateOptions): Pr
     },
     map: {
       ...(webMapReference ? { webMap: webMapReference } : {}),
-      initialView: await convertInitialView(wabConfig, webMap, context),
+      initialView: await convertInitialView(wabConfig, webMap, input.webMapItem, context),
       basemaps: [...basemapResult.basemaps, ...widgetResult.basemaps],
       activeBasemapId: basemapResult.activeBasemapId,
       images: context.images.list(),
