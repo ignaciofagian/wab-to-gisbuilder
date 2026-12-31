@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MigrationReport } from '../report/report.ts';
 import { createTestContext } from '../test-utils.ts';
-import { layerConverters } from './layers/index.ts';
+import { convertInitialView } from './app.ts';
+import { convertOperationalLayers, layerConverters } from './layers/index.ts';
 import type { LayerConverterContext } from './layers/types.ts';
 import { stripLayerTokens } from './auth.ts';
 import { upgradeInsecureUrls } from './urls.ts';
@@ -221,5 +222,76 @@ describe('stripLayerTokens', () => {
     );
     expect(webMap.baseMap?.baseMapLayers?.[0]?.url).toBe('https://h/arcgis/rest/services/Base/MapServer');
     expect(report.issues.filter((issue) => issue.scope === 'layer')).toHaveLength(3);
+  });
+});
+
+describe('convertInitialView', () => {
+  const item = {
+    id: 'a',
+    extent: [
+      [-9.02, 53.27],
+      [-8.89, 53.32],
+    ],
+  };
+
+  it('uses the extent of the web map item when nothing else tells where to start', async () => {
+    const context = createTestContext();
+    const webMap = { spatialReference: { wkid: 102100 } };
+    expect(await convertInitialView(undefined, webMap, item, context)).toEqual({
+      bounds: [-9.02, 53.27, -8.89, 53.32],
+    });
+    expect(context.report.issues).toEqual([]);
+  });
+
+  it('starts with the whole world, with a warning, when the item has no extent', async () => {
+    const context = createTestContext();
+    expect(await convertInitialView(undefined, {}, { id: 'a', extent: [] }, context)).toEqual({
+      center: [0, 20],
+      zoom: 1.5,
+    });
+    expect(context.report.issues).toHaveLength(1);
+  });
+});
+
+describe('convertOperationalLayers', () => {
+  it('keeps layer groups that are turned off turned off', async () => {
+    const { groups } = await convertOperationalLayers(
+      [
+        { id: 'off', title: 'Off', layerType: 'GroupLayer', visibility: false, layers: [] },
+        { id: 'on', title: 'On', layerType: 'GroupLayer', layers: [] },
+      ],
+      createTestContext(),
+    );
+    expect(groups.map(({ title, visible }) => [title, visible])).toEqual([
+      ['Off', false],
+      ['On', undefined],
+    ]);
+  });
+
+  it('takes the geometry from the symbols when the service cannot be read', async () => {
+    const { layers } = await convertOperationalLayers(
+      [
+        {
+          id: 'parcels',
+          title: 'Parcels',
+          layerType: 'ArcGISFeatureLayer',
+          url: 'https://example.com/arcgis/rest/services/Parcels/FeatureServer/0',
+          layerDefinition: {
+            drawingInfo: {
+              renderer: {
+                type: 'uniqueValue',
+                field1: 'zone',
+                uniqueValueInfos: [
+                  { value: 'R', symbol: { type: 'esriSFS', color: [255, 0, 0, 255], style: 'esriSFSSolid' } },
+                ],
+              },
+            },
+          },
+        },
+      ],
+      createTestContext(),
+    );
+    expect(layers).toHaveLength(1);
+    expect(layers[0]?.style?.some((style) => style.type === 'fill')).toBe(true);
   });
 });

@@ -30,6 +30,7 @@ export const layerConverters: Record<string, LayerConverter> = {
       id: groupId,
       title: layerTitle(layer, 'Group'),
       ...(context.groupId ? { parentId: context.groupId } : {}),
+      ...(layer.visibility === false ? { visible: false } : {}),
     });
     return context.convertChildren(layer.layers ?? [], groupId);
   },

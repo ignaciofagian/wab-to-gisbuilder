@@ -10,7 +10,7 @@ import { esriGeometryToGeoJson } from '../esri-geometry.ts';
 import { convertLabels } from '../labels.ts';
 import { convertPopup } from '../popups.ts';
 import { convertRenderer } from '../renderers.ts';
-import { geometryKindOf, type GeometryKind } from '../symbols.ts';
+import { geometryKindOf, geometryKindOfRenderer, type GeometryKind } from '../symbols.ts';
 import { baseLayerProps, layerTitle, resolveLayerUrl } from './common.ts';
 import type { LayerConverter, LayerConverterContext } from './types.ts';
 
@@ -122,7 +122,10 @@ export const featureLayerConverter: LayerConverter = async (layer, context) => {
     context.migration.report.info('layer', subject, 'Non-spatial tables are not shown on the map.');
     return [];
   }
-  const geometry = geometryKindOf(layer.layerDefinition?.geometryType ?? info.geometryType);
+  // Web maps rarely store the geometry type: when the service cannot be read, the symbols tell it.
+  const geometry =
+    geometryKindOf(layer.layerDefinition?.geometryType ?? info.geometryType) ??
+    geometryKindOfRenderer(layer.layerDefinition?.drawingInfo?.renderer);
   if (!geometry) {
     context.migration.report.unsupported('layer', subject, 'Unknown geometry type; the layer was skipped.');
     return [];
